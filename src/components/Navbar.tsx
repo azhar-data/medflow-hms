@@ -37,9 +37,13 @@ interface NavbarProps {
 }
 
 const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
+  dashboard: {
+    title: "Enterprise Hospital Dashboard",
+    subtitle: "7-day activity chart, financial overview, bed occupancy, pharmacy & lab alerts",
+  },
   doctors: {
-    title: "Hospital Dashboard",
-    subtitle: "KPIs, clinical workload charts, recent activity & specialist roster",
+    title: "Specialists & Analytics",
+    subtitle: "Department revenue breakdown, workload & specialist roster management",
   },
   overview: {
     title: "Specialists & Booking",

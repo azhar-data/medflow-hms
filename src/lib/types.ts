@@ -1,6 +1,7 @@
 export type Role = "patient" | "doctor" | "admin";
 
 export type NavTab =
+  | "dashboard"
   | "overview"
   | "appointments"
   | "patients"

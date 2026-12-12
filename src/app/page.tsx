@@ -7,6 +7,7 @@ import LoginScreen from "@/components/LoginScreen";
 import PatientPortal from "@/components/PatientPortal";
 import DoctorPortal from "@/components/DoctorPortal";
 import AdminPortal from "@/components/AdminPortal";
+import AdminDashboard from "@/components/AdminDashboard";
 import PatientsEMR from "@/components/PatientsEMR";
 import BillingPortal from "@/components/BillingPortal";
 import SettingsPortal from "@/components/SettingsPortal";
@@ -45,7 +46,7 @@ export default function Home() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userName, setUserName] = useState("Hospital Administrator");
   const [role, setRole] = useState<Role>("admin");
-  const [activeTab, setActiveTab] = useState<NavTab>("doctors");
+  const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -76,7 +77,7 @@ export default function Home() {
       setIsAuthenticated(true);
       if (parsed.role === "patient") setActiveTab("overview");
       if (parsed.role === "doctor") setActiveTab("appointments");
-      if (parsed.role === "admin") setActiveTab("doctors");
+      if (parsed.role === "admin") setActiveTab("dashboard");
     }
 
     const savedDocs = localStorage.getItem("medflow_doctors_v2");
@@ -110,7 +111,7 @@ export default function Home() {
     );
     if (nextRole === "patient") setActiveTab("overview");
     if (nextRole === "doctor") setActiveTab("appointments");
-    if (nextRole === "admin") setActiveTab("doctors");
+    if (nextRole === "admin") setActiveTab("dashboard");
   };
 
   const handleSignOut = () => {
@@ -132,7 +133,7 @@ export default function Home() {
     );
     if (nextRole === "patient") setActiveTab("overview");
     if (nextRole === "doctor") setActiveTab("appointments");
-    if (nextRole === "admin") setActiveTab("doctors");
+    if (nextRole === "admin") setActiveTab("dashboard");
   };
 
   const handleAddDoctor = (
@@ -436,6 +437,19 @@ export default function Home() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {activeTab === "dashboard" && (
+            <AdminDashboard
+              doctors={doctors}
+              patients={patients}
+              appointments={appointments}
+              beds={beds}
+              invoices={invoices}
+              medicines={medicines}
+              labOrders={labOrders}
+              settings={settings}
+              onNavigate={setActiveTab}
+            />
+          )}
           {activeTab === "doctors" && (
             <AdminPortal
               doctors={doctors}

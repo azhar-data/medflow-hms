@@ -8,6 +8,7 @@ import {
   Calendar,
   CreditCard,
   FlaskConical,
+  LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -63,9 +64,9 @@ export default function Sidebar({
       title: "Clinical Care",
       items: [
         {
-          id: "doctors",
+          id: "dashboard",
           label: "Dashboard",
-          icon: <BarChart3 className="w-4 h-4" />,
+          icon: <LayoutDashboard className="w-4 h-4" />,
         },
         {
           id: "overview",
@@ -111,6 +112,11 @@ export default function Sidebar({
           icon: <CreditCard className="w-4 h-4" />,
           badge: pendingInvoicesCount,
           badgeTone: "bg-red-50 text-red-700",
+        },
+        {
+          id: "doctors",
+          label: "Specialists & Analytics",
+          icon: <BarChart3 className="w-4 h-4" />,
         },
       ],
     },
