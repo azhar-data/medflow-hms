@@ -13,9 +13,13 @@ import {
   FlaskConical,
   Pill,
   Plus,
-  Search,
-  X,
 } from "lucide-react";
+import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
+import { StatCard } from "./ui/Card";
+import { Column, DataTable } from "./ui/DataTable";
+import { Input, Select } from "./ui/Input";
+import { Modal } from "./ui/Modal";
 
 interface PharmacyLabPortalProps {
   medicines: MedicineItem[];
@@ -28,6 +32,10 @@ interface PharmacyLabPortalProps {
   onAddLabOrder: (order: Omit<LabTestOrder, "id" | "status">) => void;
 }
 
+/**
+ * Pharmacy Inventory & Diagnostic Lab screen using sortable/paginated DataTables
+ * with stock-status and lab-status filters plus validated creation modals.
+ */
 export default function PharmacyLabPortal({
   medicines,
   labOrders,
@@ -39,7 +47,11 @@ export default function PharmacyLabPortal({
   onAddLabOrder,
 }: PharmacyLabPortalProps) {
   const [subTab, setSubTab] = useState<"pharmacy" | "lab">("pharmacy");
-  const [search, setSearch] = useState("");
+  const [stockFilter, setStockFilter] = useState<"All" | "In Stock" | "Low">(
+    "All"
+  );
+  const [labFilter, setLabFilter] = useState<"All" | LabStatus>("All");
+
   const [showMedModal, setShowMedModal] = useState(false);
   const [showLabModal, setShowLabModal] = useState(false);
 
@@ -47,479 +59,510 @@ export default function PharmacyLabPortal({
   const [medCategory, setMedCategory] = useState("Antibiotic");
   const [medStock, setMedStock] = useState("50");
   const [medPrice, setMedPrice] = useState("350");
+  const [medErrors, setMedErrors] = useState<Record<string, string>>({});
 
   const [labPatient, setLabPatient] = useState(patients[0]?.name || "");
   const [labDoctor, setLabDoctor] = useState(doctors[0]?.name || "");
   const [labTest, setLabTest] = useState("Complete Blood Count (CBC)");
   const [labDept, setLabDept] = useState("Pathology");
   const [labCost, setLabCost] = useState("1800");
+  const [labErrors, setLabErrors] = useState<Record<string, string>>({});
 
   const lowStockCount = medicines.filter(
     (m) => m.stock <= m.reorderLevel
   ).length;
   const readyLabCount = labOrders.filter((l) => l.status === "Ready").length;
 
-  const filteredMeds = medicines.filter(
-    (m) =>
-      m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.category.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredMeds = medicines.filter((m) => {
+    const low = m.stock <= m.reorderLevel;
+    if (stockFilter === "Low") return low;
+    if (stockFilter === "In Stock") return !low;
+    return true;
+  });
 
-  const filteredLabs = labOrders.filter(
-    (l) =>
-      l.patientName.toLowerCase().includes(search.toLowerCase()) ||
-      l.testName.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredLabs =
+    labFilter === "All"
+      ? labOrders
+      : labOrders.filter((l) => l.status === labFilter);
 
   const handleSaveMed = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!medName.trim()) return;
+    const errs: Record<string, string> = {};
+    if (!medName.trim()) errs.medName = "Medicine name is required.";
+    if (Number(medStock) < 0) errs.medStock = "Stock cannot be negative.";
+    if (Number(medPrice) < 1) errs.medPrice = "Enter a valid unit price.";
+
+    if (Object.keys(errs).length > 0) {
+      setMedErrors(errs);
+      return;
+    }
+
     onAddMedicine({
       name: medName.trim(),
-      category: medCategory,
-      stock: Number(medStock) || 50,
+      category: medCategory.trim() || "General",
+      stock: Number(medStock),
       reorderLevel: 30,
-      unitPrice: Number(medPrice) || 200,
+      unitPrice: Number(medPrice),
     });
     setMedName("");
+    setMedErrors({});
     setShowMedModal(false);
   };
 
   const handleSaveLab = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!labPatient.trim() || !labTest.trim()) return;
+    const errs: Record<string, string> = {};
+    if (!labPatient.trim()) errs.labPatient = "Patient name is required.";
+    if (!labTest.trim()) errs.labTest = "Test name is required.";
+    if (Number(labCost) < 100) errs.labCost = "Enter a valid test cost.";
+
+    if (Object.keys(errs).length > 0) {
+      setLabErrors(errs);
+      return;
+    }
+
     onAddLabOrder({
       patientName: labPatient.trim(),
       doctorName: labDoctor,
       testName: labTest.trim(),
       department: labDept,
       date: new Date().toISOString().slice(0, 10),
-      cost: Number(labCost) || 1500,
+      cost: Number(labCost),
     });
+    setLabErrors({});
     setShowLabModal(false);
   };
 
+  const medColumns: Column<MedicineItem>[] = [
+    {
+      key: "name",
+      header: "Medicine Name",
+      sortValue: (m) => m.name,
+      render: (m) => (
+        <span className="font-semibold text-[#0F172A]">{m.name}</span>
+      ),
+    },
+    {
+      key: "category",
+      header: "Category",
+      sortValue: (m) => m.category,
+      render: (m) => <span className="text-xs text-slate-600">{m.category}</span>,
+    },
+    {
+      key: "price",
+      header: "Unit Price",
+      sortValue: (m) => m.unitPrice,
+      render: (m) => (
+        <span className="text-xs font-semibold text-[#0F172A]">
+          Rs. {m.unitPrice.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: "stock",
+      header: "Stock Level",
+      sortValue: (m) => m.stock,
+      render: (m) => (
+        <span className="font-bold text-[#0F172A]">{m.stock} units</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (m) => (m.stock <= m.reorderLevel ? 0 : 1),
+      render: (m) =>
+        m.stock <= m.reorderLevel ? (
+          <Badge variant="critical">Low Stock</Badge>
+        ) : (
+          <Badge variant="success">In Stock</Badge>
+        ),
+    },
+    {
+      key: "actions",
+      header: "Quick Stock",
+      align: "right",
+      render: (m) => (
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onUpdateStock(m.id, -5)}
+          >
+            -5 Dispense
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => onUpdateStock(m.id, 50)}
+          >
+            +50 Restock
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  const labColumns: Column<LabTestOrder>[] = [
+    {
+      key: "id",
+      header: "Order ID",
+      sortValue: (l) => l.id,
+      render: (l) => (
+        <span className="font-semibold text-[#0F172A]">{l.id}</span>
+      ),
+    },
+    {
+      key: "patient",
+      header: "Patient",
+      sortValue: (l) => l.patientName,
+      render: (l) => (
+        <span className="font-medium text-slate-700">{l.patientName}</span>
+      ),
+    },
+    {
+      key: "test",
+      header: "Diagnostic Test",
+      sortValue: (l) => l.testName,
+      render: (l) => (
+        <div>
+          <p className="font-semibold text-xs text-[#0F172A]">{l.testName}</p>
+          <p className="text-[11px] text-slate-500">{l.department}</p>
+        </div>
+      ),
+    },
+    {
+      key: "doctor",
+      header: "Referred By",
+      sortValue: (l) => l.doctorName,
+      render: (l) => (
+        <span className="text-xs text-slate-600">{l.doctorName}</span>
+      ),
+    },
+    {
+      key: "cost",
+      header: "Cost",
+      sortValue: (l) => l.cost,
+      render: (l) => (
+        <span className="font-semibold text-xs text-[#0F172A]">
+          Rs. {l.cost.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (l) => l.status,
+      render: (l) => (
+        <Badge
+          variant={
+            l.status === "Ready"
+              ? "success"
+              : l.status === "In Progress"
+              ? "info"
+              : "warning"
+          }
+        >
+          {l.status}
+        </Badge>
+      ),
+    },
+    {
+      key: "update",
+      header: "Action",
+      align: "right",
+      render: (l) =>
+        l.status !== "Ready" ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() =>
+              onUpdateLabStatus(
+                l.id,
+                l.status === "Pending" ? "In Progress" : "Ready"
+              )
+            }
+          >
+            {l.status === "Pending" ? "Start Test" : "Mark Ready"}
+          </Button>
+        ) : (
+          <span className="text-xs text-slate-400">Completed</span>
+        ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-slate-500">
-              Pharmacy SKUs
-            </span>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {medicines.length}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Pill className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-amber-600">
-              Low Stock Alerts
-            </span>
-            <p className="text-2xl font-extrabold text-amber-900 mt-1">
-              {lowStockCount}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-indigo-600">
-              Lab Reports Ready
-            </span>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {readyLabCount} / {labOrders.length}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <FlaskConical className="w-5 h-5" />
-          </div>
-        </div>
+        <StatCard
+          label="Pharmacy SKUs"
+          value={medicines.length}
+          tone="teal"
+          icon={<Pill className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Low Stock Alerts"
+          value={lowStockCount}
+          tone={lowStockCount > 0 ? "red" : "green"}
+          icon={<AlertTriangle className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Lab Reports Ready"
+          value={`${readyLabCount} / ${labOrders.length}`}
+          tone="green"
+          icon={<FlaskConical className="w-5 h-5" />}
+        />
       </div>
 
-      {/* Sub-navigation & Search */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setSubTab("pharmacy")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
-              subTab === "pharmacy"
-                ? "bg-blue-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            <Pill className="w-4 h-4" />
-            Pharmacy Inventory ({medicines.length})
-          </button>
-          <button
-            onClick={() => setSubTab("lab")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
-              subTab === "lab"
-                ? "bg-blue-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            <FlaskConical className="w-4 h-4" />
-            Lab & Diagnostics ({labOrders.length})
-          </button>
-        </div>
+      {/* Sub-navigation Switcher */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant={subTab === "pharmacy" ? "primary" : "outline"}
+          size="sm"
+          onClick={() => setSubTab("pharmacy")}
+          icon={<Pill className="w-4 h-4" />}
+        >
+          Pharmacy Inventory ({medicines.length})
+        </Button>
+        <Button
+          type="button"
+          variant={subTab === "lab" ? "primary" : "outline"}
+          size="sm"
+          onClick={() => setSubTab("lab")}
+          icon={<FlaskConical className="w-4 h-4" />}
+        >
+          Lab & Diagnostics ({labOrders.length})
+        </Button>
+      </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder={
-                subTab === "pharmacy"
-                  ? "Search medicine..."
-                  : "Search patient or test..."
-              }
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-            />
-          </div>
-          {subTab === "pharmacy" ? (
-            <button
-              onClick={() => setShowMedModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
+      {subTab === "pharmacy" ? (
+        <DataTable
+          data={filteredMeds}
+          columns={medColumns}
+          rowKey={(m) => m.id}
+          pageSize={6}
+          searchPlaceholder="Search medicine or category..."
+          searchFilter={(m, q) =>
+            m.name.toLowerCase().includes(q) ||
+            m.category.toLowerCase().includes(q)
+          }
+          filtersSlot={
+            <div className="flex gap-1.5">
+              {(["All", "In Stock", "Low"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setStockFilter(f)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                    stockFilter === f
+                      ? "bg-[#0F766E] text-white border-[#0F766E]"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {f === "Low" ? "Low Stock" : f}
+                </button>
+              ))}
+            </div>
+          }
+          actionsSlot={
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setShowMedModal(true);
+                setMedErrors({});
+              }}
+              icon={<Plus className="w-4 h-4" />}
             >
-              <Plus className="w-4 h-4" />
               Add Medicine
-            </button>
-          ) : (
-            <button
-              onClick={() => setShowLabModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
+            </Button>
+          }
+          emptyTitle="No medicines found"
+          emptyDescription="Adjust your search or stock filter."
+        />
+      ) : (
+        <DataTable
+          data={filteredLabs}
+          columns={labColumns}
+          rowKey={(l) => l.id}
+          pageSize={6}
+          searchPlaceholder="Search patient, test, or order ID..."
+          searchFilter={(l, q) =>
+            l.patientName.toLowerCase().includes(q) ||
+            l.testName.toLowerCase().includes(q) ||
+            l.id.toLowerCase().includes(q)
+          }
+          filtersSlot={
+            <div className="flex gap-1.5">
+              {(["All", "Pending", "In Progress", "Ready"] as const).map(
+                (st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setLabFilter(st)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                      labFilter === st
+                        ? "bg-[#0F766E] text-white border-[#0F766E]"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    {st}
+                  </button>
+                )
+              )}
+            </div>
+          }
+          actionsSlot={
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setShowLabModal(true);
+                setLabErrors({});
+              }}
+              icon={<Plus className="w-4 h-4" />}
             >
-              <Plus className="w-4 h-4" />
               Order Lab Test
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Pharmacy Table */}
-      {subTab === "pharmacy" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3.5 px-4">Medicine Name</th>
-                  <th className="py-3.5 px-4">Category</th>
-                  <th className="py-3.5 px-4">Unit Price</th>
-                  <th className="py-3.5 px-4">Stock Level</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Quick Stock</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredMeds.map((med) => {
-                  const low = med.stock <= med.reorderLevel;
-                  return (
-                    <tr key={med.id} className="hover:bg-slate-50/70">
-                      <td className="py-3.5 px-4 font-semibold text-slate-900">
-                        {med.name}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs text-slate-500">
-                        {med.category}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs font-semibold text-slate-800">
-                        Rs. {med.unitPrice.toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-900">
-                        {med.stock} units
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                            low
-                              ? "bg-amber-50 text-amber-800 ring-1 ring-amber-600/20"
-                              : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20"
-                          }`}
-                        >
-                          {low ? "Low Stock" : "In Stock"}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                        <button
-                          onClick={() => onUpdateStock(med.id, -5)}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700"
-                        >
-                          -5 Dispense
-                        </button>
-                        <button
-                          onClick={() => onUpdateStock(med.id, 50)}
-                          className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
-                        >
-                          +50 Restock
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Lab Table */}
-      {subTab === "lab" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3.5 px-4">Order ID</th>
-                  <th className="py-3.5 px-4">Patient</th>
-                  <th className="py-3.5 px-4">Diagnostic Test</th>
-                  <th className="py-3.5 px-4">Referred By</th>
-                  <th className="py-3.5 px-4">Cost</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Update</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredLabs.map((lab) => (
-                  <tr key={lab.id} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 px-4 font-bold text-slate-900">
-                      {lab.id}
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-800">
-                      {lab.patientName}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs">
-                      <span className="font-semibold text-slate-900 block">
-                        {lab.testName}
-                      </span>
-                      <span className="text-slate-400">{lab.department}</span>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-500">
-                      {lab.doctorName}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-slate-900 text-xs">
-                      Rs. {lab.cost.toLocaleString()}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                          lab.status === "Ready"
-                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20"
-                            : lab.status === "In Progress"
-                            ? "bg-blue-50 text-blue-700 ring-1 ring-blue-600/20"
-                            : "bg-amber-50 text-amber-800 ring-1 ring-amber-600/20"
-                        }`}
-                      >
-                        {lab.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {lab.status !== "Ready" && (
-                        <button
-                          onClick={() =>
-                            onUpdateLabStatus(
-                              lab.id,
-                              lab.status === "Pending" ? "In Progress" : "Ready"
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
-                        >
-                          {lab.status === "Pending"
-                            ? "Start Test"
-                            : "Mark Ready"}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+            </Button>
+          }
+          emptyTitle="No lab orders found"
+          emptyDescription="Adjust your search or lab status filter."
+        />
       )}
 
       {/* Add Medicine Modal */}
-      {showMedModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-lg text-slate-900">
-                Add Medicine to Pharmacy
-              </h3>
-              <button
-                onClick={() => setShowMedModal(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveMed} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Medicine Name
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={medName}
-                  onChange={(e) => setMedName(e.target.value)}
-                  placeholder="e.g. Azithromycin 500mg"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Category
-                  </label>
-                  <input
-                    type="text"
-                    value={medCategory}
-                    onChange={(e) => setMedCategory(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Stock
-                  </label>
-                  <input
-                    type="number"
-                    value={medStock}
-                    onChange={(e) => setMedStock(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Price (Rs.)
-                  </label>
-                  <input
-                    type="number"
-                    value={medPrice}
-                    onChange={(e) => setMedPrice(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition"
-              >
-                Save Medicine
-              </button>
-            </form>
+      <Modal
+        open={showMedModal}
+        onClose={() => setShowMedModal(false)}
+        title="Add Medicine to Pharmacy"
+      >
+        <form onSubmit={handleSaveMed} noValidate className="space-y-4">
+          <Input
+            label="Medicine Name"
+            required
+            value={medName}
+            onChange={(e) => {
+              setMedName(e.target.value);
+              setMedErrors({ ...medErrors, medName: "" });
+            }}
+            error={medErrors.medName}
+            placeholder="e.g. Azithromycin 500mg"
+          />
+          <div className="grid grid-cols-3 gap-3">
+            <Input
+              label="Category"
+              value={medCategory}
+              onChange={(e) => setMedCategory(e.target.value)}
+            />
+            <Input
+              label="Stock"
+              type="number"
+              value={medStock}
+              onChange={(e) => {
+                setMedStock(e.target.value);
+                setMedErrors({ ...medErrors, medStock: "" });
+              }}
+              error={medErrors.medStock}
+            />
+            <Input
+              label="Price (Rs.)"
+              type="number"
+              value={medPrice}
+              onChange={(e) => {
+                setMedPrice(e.target.value);
+                setMedErrors({ ...medErrors, medPrice: "" });
+              }}
+              error={medErrors.medPrice}
+            />
           </div>
-        </div>
-      )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowMedModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Save Medicine</Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Order Lab Test Modal */}
-      {showLabModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-lg text-slate-900">
-                Order Diagnostic Lab Test
-              </h3>
-              <button
-                onClick={() => setShowLabModal(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveLab} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Patient Name
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={labPatient}
-                  onChange={(e) => setLabPatient(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Referring Doctor
-                </label>
-                <select
-                  value={labDoctor}
-                  onChange={(e) => setLabDoctor(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.name}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Test Name
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={labTest}
-                  onChange={(e) => setLabTest(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Department
-                  </label>
-                  <select
-                    value={labDept}
-                    onChange={(e) => setLabDept(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  >
-                    <option value="Pathology">Pathology</option>
-                    <option value="Radiology">Radiology</option>
-                    <option value="Cardiology Diagnostics">
-                      Cardiology Diagnostics
-                    </option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Cost (Rs.)
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    value={labCost}
-                    onChange={(e) => setLabCost(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition"
-              >
-                Create Lab Order & Invoice
-              </button>
-            </form>
+      <Modal
+        open={showLabModal}
+        onClose={() => setShowLabModal(false)}
+        title="Order Diagnostic Lab Test"
+      >
+        <form onSubmit={handleSaveLab} noValidate className="space-y-4">
+          <Input
+            label="Patient Name"
+            required
+            value={labPatient}
+            onChange={(e) => {
+              setLabPatient(e.target.value);
+              setLabErrors({ ...labErrors, labPatient: "" });
+            }}
+            error={labErrors.labPatient}
+          />
+          <Select
+            label="Referring Doctor"
+            value={labDoctor}
+            onChange={(e) => setLabDoctor(e.target.value)}
+          >
+            {doctors.map((d) => (
+              <option key={d.id} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label="Test Name"
+            required
+            value={labTest}
+            onChange={(e) => {
+              setLabTest(e.target.value);
+              setLabErrors({ ...labErrors, labTest: "" });
+            }}
+            error={labErrors.labTest}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label="Department"
+              value={labDept}
+              onChange={(e) => setLabDept(e.target.value)}
+            >
+              <option value="Pathology">Pathology</option>
+              <option value="Radiology">Radiology</option>
+              <option value="Cardiology Diagnostics">
+                Cardiology Diagnostics
+              </option>
+            </Select>
+            <Input
+              label="Cost (Rs.)"
+              type="number"
+              required
+              value={labCost}
+              onChange={(e) => {
+                setLabCost(e.target.value);
+                setLabErrors({ ...labErrors, labCost: "" });
+              }}
+              error={labErrors.labCost}
+            />
           </div>
-        </div>
-      )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowLabModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Create Lab Order</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

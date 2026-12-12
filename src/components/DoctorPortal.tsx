@@ -12,9 +12,14 @@ import {
   CheckCircle,
   ClipboardPlus,
   Clock,
-  Search,
   XCircle,
 } from "lucide-react";
+import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
+import { StatCard } from "./ui/Card";
+import { Column, DataTable } from "./ui/DataTable";
+import { Input, Textarea } from "./ui/Input";
+import { Modal } from "./ui/Modal";
 
 interface DoctorPortalProps {
   doctors: Doctor[];
@@ -23,6 +28,10 @@ interface DoctorPortalProps {
   onAddPrescription: (rx: Omit<Prescription, "id">) => void;
 }
 
+/**
+ * Doctor Schedule screen with queue KPI cards, sortable/paginated
+ * appointment table, and validated digital prescription modal.
+ */
 export default function DoctorPortal({
   doctors,
   appointments,
@@ -33,20 +42,18 @@ export default function DoctorPortal({
   const [statusFilter, setStatusFilter] = useState<"All" | AppointmentStatus>(
     "All"
   );
-  const [search, setSearch] = useState("");
   const [rxTarget, setRxTarget] = useState<Appointment | null>(null);
   const [diagnosis, setDiagnosis] = useState("");
   const [medicationsText, setMedicationsText] = useState("");
   const [notes, setNotes] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [successMsg, setSuccessMsg] = useState("");
 
-  const visibleAppointments = appointments.filter((a) => {
+  const filteredByControls = appointments.filter((a) => {
     const matchDoc =
       selectedDoctorId === "all" || a.doctorId === selectedDoctorId;
     const matchStatus = statusFilter === "All" || a.status === statusFilter;
-    const matchSearch =
-      a.patientName.toLowerCase().includes(search.toLowerCase()) ||
-      a.reason.toLowerCase().includes(search.toLowerCase());
-    return matchDoc && matchStatus && matchSearch;
+    return matchDoc && matchStatus;
   });
 
   const scheduledCount = appointments.filter(
@@ -61,7 +68,20 @@ export default function DoctorPortal({
 
   const handleIssueRx = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rxTarget || !diagnosis.trim()) return;
+    if (!rxTarget) return;
+
+    const nextErrors: Record<string, string> = {};
+    if (!diagnosis.trim()) {
+      nextErrors.diagnosis = "Please enter the clinical diagnosis.";
+    }
+    if (!medicationsText.trim()) {
+      nextErrors.medications = "Enter at least one prescribed medication.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
 
     const meds = medicationsText
       .split("\n")
@@ -74,264 +94,276 @@ export default function DoctorPortal({
       doctorName: rxTarget.doctorName,
       date: rxTarget.date,
       diagnosis: diagnosis.trim(),
-      medications: meds.length > 0 ? meds : ["As directed by physician"],
+      medications: meds,
       notes: notes.trim(),
     });
 
     onUpdateStatus(rxTarget.id, "Completed");
+    setSuccessMsg(`Prescription issued for ${rxTarget.patientName}.`);
+    setTimeout(() => setSuccessMsg(""), 3500);
     setRxTarget(null);
     setDiagnosis("");
     setMedicationsText("");
     setNotes("");
+    setErrors({});
   };
+
+  const columns: Column<Appointment>[] = [
+    {
+      key: "patient",
+      header: "Patient",
+      sortValue: (a) => a.patientName,
+      render: (a) => (
+        <div>
+          <p className="font-semibold text-[#0F172A]">{a.patientName}</p>
+          <p className="text-xs text-slate-500">{a.patientPhone}</p>
+        </div>
+      ),
+    },
+    {
+      key: "doctor",
+      header: "Doctor",
+      sortValue: (a) => a.doctorName,
+      render: (a) => (
+        <div>
+          <p className="font-medium text-[#0F766E] text-xs">{a.doctorName}</p>
+          <p className="text-xs text-slate-500 truncate max-w-[200px]">
+            {a.reason}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "schedule",
+      header: "Date & Slot",
+      sortValue: (a) => a.date,
+      render: (a) => (
+        <span className="text-xs text-slate-600 inline-flex items-center gap-1 whitespace-nowrap">
+          <Clock className="w-3.5 h-3.5 text-slate-400" />
+          {a.date} • {a.timeSlot}
+        </span>
+      ),
+    },
+    {
+      key: "fee",
+      header: "Fee",
+      sortValue: (a) => a.fee,
+      render: (a) => (
+        <span className="font-semibold text-[#0F172A] text-xs">
+          Rs. {a.fee.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (a) => a.status,
+      render: (a) => (
+        <Badge
+          variant={
+            a.status === "Completed"
+              ? "success"
+              : a.status === "Cancelled"
+              ? "critical"
+              : "info"
+          }
+        >
+          {a.status}
+        </Badge>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (a) => (
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setRxTarget(a);
+              setErrors({});
+            }}
+            icon={<ClipboardPlus className="w-3.5 h-3.5" />}
+          >
+            Write Rx
+          </Button>
+          {a.status !== "Completed" && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => onUpdateStatus(a.id, "Completed")}
+              icon={<CheckCircle className="w-3.5 h-3.5" />}
+            >
+              Complete
+            </Button>
+          )}
+          {a.status === "Scheduled" && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onUpdateStatus(a.id, "Cancelled")}
+              className="text-red-600 hover:bg-red-50"
+              icon={<XCircle className="w-3.5 h-3.5" />}
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Queue Summary Strip */}
+      {/* Queue KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-          <span className="text-xs font-semibold text-slate-500">
-            Total Queue
-          </span>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">
-            {appointments.length}
-          </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-          <span className="text-xs font-semibold text-blue-600">Scheduled</span>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">
-            {scheduledCount}
-          </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-          <span className="text-xs font-semibold text-emerald-600">
-            Completed
-          </span>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">
-            {completedCount}
-          </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-          <span className="text-xs font-semibold text-rose-600">Cancelled</span>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">
-            {cancelledCount}
-          </p>
-        </div>
+        <StatCard
+          label="Total Queue"
+          value={appointments.length}
+          tone="neutral"
+          icon={<CalendarCheck className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Scheduled"
+          value={scheduledCount}
+          tone="teal"
+          icon={<Clock className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Completed"
+          value={completedCount}
+          tone="green"
+          icon={<CheckCircle className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Cancelled"
+          value={cancelledCount}
+          tone="red"
+          icon={<XCircle className="w-5 h-5" />}
+        />
       </div>
 
-      {/* Filters Toolbar */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-col sm:flex-row gap-3 flex-1">
-          <div className="relative flex-1 max-w-xs">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search patient or reason..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-            />
-          </div>
-
-          <select
-            value={selectedDoctorId}
-            onChange={(e) => setSelectedDoctorId(e.target.value)}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-slate-50 font-medium focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-          >
-            <option value="all">All Doctors</option>
-            {doctors.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} ({d.specialty})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {(["All", "Scheduled", "Completed", "Cancelled"] as const).map(
-            (st) => (
-              <button
-                key={st}
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                  statusFilter === st
-                    ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                {st}
-              </button>
-            )
-          )}
-        </div>
-      </div>
-
-      {/* Appointment Queue */}
-      <div className="grid grid-cols-1 gap-3.5">
-        {visibleAppointments.length === 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center text-sm text-slate-500">
-            <CalendarCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            No appointments match the selected filters.
-          </div>
-        )}
-        {visibleAppointments.map((apt) => (
-          <div
-            key={apt.id}
-            className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-blue-200 transition"
-          >
-            <div className="flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 font-bold flex items-center justify-center text-sm shrink-0">
-                {apt.patientName
-                  .split(" ")
-                  .map((n) => n[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </div>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-slate-900">
-                    {apt.patientName}
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    {apt.patientPhone}
-                  </span>
-                  <span
-                    className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                      apt.status === "Completed"
-                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20"
-                        : apt.status === "Cancelled"
-                        ? "bg-rose-50 text-rose-700 ring-1 ring-rose-600/20"
-                        : "bg-blue-50 text-blue-700 ring-1 ring-blue-600/20"
-                    }`}
-                  >
-                    {apt.status}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600">
-                  <span className="font-semibold text-blue-700">
-                    {apt.doctorName}
-                  </span>{" "}
-                  • {apt.reason}
-                </p>
-                <p className="text-xs text-slate-500 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" />
-                    {apt.date} at {apt.timeSlot}
-                  </span>
-                  <span>•</span>
-                  <span className="font-medium text-slate-700">
-                    Rs. {apt.fee.toLocaleString()}
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => setRxTarget(apt)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition shadow-sm"
-              >
-                <ClipboardPlus className="w-4 h-4" />
-                Write Rx
-              </button>
-              {apt.status !== "Completed" && (
-                <button
-                  onClick={() => onUpdateStatus(apt.id, "Completed")}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition"
-                >
-                  <CheckCircle className="w-4 h-4" />
-                  Complete
-                </button>
-              )}
-              {apt.status === "Scheduled" && (
-                <button
-                  onClick={() => onUpdateStatus(apt.id, "Cancelled")}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
-                >
-                  <XCircle className="w-4 h-4" />
-                  Cancel
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Prescription Modal */}
-      {rxTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <h3 className="font-bold text-lg text-slate-900">
-              Issue Digital Prescription
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Patient: {rxTarget.patientName} • {rxTarget.doctorName}
-            </p>
-
-            <form onSubmit={handleIssueRx} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Diagnosis
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={diagnosis}
-                  onChange={(e) => setDiagnosis(e.target.value)}
-                  placeholder="e.g. Seasonal Allergic Rhinitis"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Medications (one per line)
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  value={medicationsText}
-                  onChange={(e) => setMedicationsText(e.target.value)}
-                  placeholder={
-                    "Montelukast 10mg — 1 tab at night\nParacetamol 500mg — SOS"
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Doctor Notes / Follow-up
-                </label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Follow up in 7 days"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setRxTarget(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
-                >
-                  Save & Complete
-                </button>
-              </div>
-            </form>
-          </div>
+      {successMsg && (
+        <div
+          role="status"
+          className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium"
+        >
+          <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+          {successMsg}
         </div>
       )}
+
+      {/* Sortable, Filterable Schedule Table */}
+      <DataTable
+        data={filteredByControls}
+        columns={columns}
+        rowKey={(a) => a.id}
+        pageSize={6}
+        searchPlaceholder="Search patient or visit reason..."
+        searchFilter={(a, q) =>
+          a.patientName.toLowerCase().includes(q) ||
+          a.reason.toLowerCase().includes(q) ||
+          a.doctorName.toLowerCase().includes(q)
+        }
+        filtersSlot={
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedDoctorId}
+              onChange={(e) => setSelectedDoctorId(e.target.value)}
+              aria-label="Filter by doctor"
+              className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+            >
+              <option value="all">All Doctors</option>
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            {(["All", "Scheduled", "Completed", "Cancelled"] as const).map(
+              (st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                    statusFilter === st
+                      ? "bg-[#0F766E] text-white border-[#0F766E]"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {st}
+                </button>
+              )
+            )}
+          </div>
+        }
+        emptyTitle="No appointments in queue"
+        emptyDescription="Try switching doctor or status filters."
+      />
+
+      {/* Digital Prescription Modal */}
+      <Modal
+        open={Boolean(rxTarget)}
+        onClose={() => setRxTarget(null)}
+        title="Issue Digital Prescription"
+        subtitle={
+          rxTarget
+            ? `Patient: ${rxTarget.patientName} • ${rxTarget.doctorName}`
+            : undefined
+        }
+      >
+        <form onSubmit={handleIssueRx} noValidate className="space-y-4">
+          <Input
+            label="Clinical Diagnosis"
+            required
+            value={diagnosis}
+            onChange={(e) => {
+              setDiagnosis(e.target.value);
+              setErrors({ ...errors, diagnosis: "" });
+            }}
+            error={errors.diagnosis}
+            placeholder="e.g. Seasonal Allergic Rhinitis"
+          />
+
+          <Textarea
+            label="Medications (one per line)"
+            required
+            rows={3}
+            value={medicationsText}
+            onChange={(e) => {
+              setMedicationsText(e.target.value);
+              setErrors({ ...errors, medications: "" });
+            }}
+            error={errors.medications}
+            placeholder={
+              "Montelukast 10mg — 1 tab at night\nParacetamol 500mg — SOS"
+            }
+          />
+
+          <Input
+            label="Doctor Notes / Follow-up"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Follow up in 7 days"
+          />
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRxTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Save & Mark Completed</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

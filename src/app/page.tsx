@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import Sidebar from "@/components/Sidebar";
+import LoginScreen from "@/components/LoginScreen";
 import PatientPortal from "@/components/PatientPortal";
 import DoctorPortal from "@/components/DoctorPortal";
 import AdminPortal from "@/components/AdminPortal";
@@ -41,8 +42,11 @@ import {
 } from "@/lib/types";
 
 export default function Home() {
-  const [role, setRole] = useState<Role>("patient");
-  const [activeTab, setActiveTab] = useState<NavTab>("overview");
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userName, setUserName] = useState("Hospital Administrator");
+  const [role, setRole] = useState<Role>("admin");
+  const [activeTab, setActiveTab] = useState<NavTab>("doctors");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const [doctors, setDoctors] = useState<Doctor[]>(INITIAL_DOCTORS);
@@ -61,6 +65,20 @@ export default function Home() {
   const [settings, setSettings] = useState<ClinicSettings>(INITIAL_SETTINGS);
 
   useEffect(() => {
+    const savedAuth = localStorage.getItem("medflow_auth_v2");
+    if (savedAuth) {
+      const parsed = JSON.parse(savedAuth) as {
+        role: Role;
+        userName: string;
+      };
+      setRole(parsed.role);
+      setUserName(parsed.userName);
+      setIsAuthenticated(true);
+      if (parsed.role === "patient") setActiveTab("overview");
+      if (parsed.role === "doctor") setActiveTab("appointments");
+      if (parsed.role === "admin") setActiveTab("doctors");
+    }
+
     const savedDocs = localStorage.getItem("medflow_doctors_v2");
     const savedPatients = localStorage.getItem("medflow_patients_v2");
     const savedApts = localStorage.getItem("medflow_appointments_v2");
@@ -82,8 +100,36 @@ export default function Home() {
     if (savedSettings) setSettings(JSON.parse(savedSettings));
   }, []);
 
-  const handleRoleChange = (nextRole: Role) => {
+  const handleLogin = (nextRole: Role, nextName: string) => {
     setRole(nextRole);
+    setUserName(nextName);
+    setIsAuthenticated(true);
+    localStorage.setItem(
+      "medflow_auth_v2",
+      JSON.stringify({ role: nextRole, userName: nextName })
+    );
+    if (nextRole === "patient") setActiveTab("overview");
+    if (nextRole === "doctor") setActiveTab("appointments");
+    if (nextRole === "admin") setActiveTab("doctors");
+  };
+
+  const handleSignOut = () => {
+    localStorage.removeItem("medflow_auth_v2");
+    setIsAuthenticated(false);
+  };
+
+  const handleRoleChange = (nextRole: Role) => {
+    const names: Record<Role, string> = {
+      patient: "Ali Raza",
+      doctor: "Dr. Ayesha Khan",
+      admin: "Hospital Administrator",
+    };
+    setRole(nextRole);
+    setUserName(names[nextRole]);
+    localStorage.setItem(
+      "medflow_auth_v2",
+      JSON.stringify({ role: nextRole, userName: names[nextRole] })
+    );
     if (nextRole === "patient") setActiveTab("overview");
     if (nextRole === "doctor") setActiveTab("appointments");
     if (nextRole === "admin") setActiveTab("doctors");
@@ -92,20 +138,12 @@ export default function Home() {
   const handleAddDoctor = (
     doc: Omit<Doctor, "id" | "rating" | "avatarColor" | "patientsCount">
   ) => {
-    const colors = [
-      "bg-teal-600",
-      "bg-indigo-600",
-      "bg-sky-600",
-      "bg-amber-600",
-      "bg-emerald-600",
-      "bg-purple-600",
-    ];
     const newDoc: Doctor = {
       ...doc,
       id: `doc-${Date.now()}`,
       rating: 4.9,
       patientsCount: 150,
-      avatarColor: colors[doctors.length % colors.length],
+      avatarColor: "bg-[#0F766E]",
     };
     const next = [...doctors, newDoc];
     setDoctors(next);
@@ -348,6 +386,10 @@ export default function Home() {
     setSettings(INITIAL_SETTINGS);
   };
 
+  if (!isAuthenticated) {
+    return <LoginScreen settings={settings} onLogin={handleLogin} />;
+  }
+
   const scheduledCount = appointments.filter(
     (a) => a.status === "Scheduled"
   ).length;
@@ -362,7 +404,7 @@ export default function Home() {
   ).length;
 
   return (
-    <div className="min-h-screen flex bg-[#f4f7fb]">
+    <div className="min-h-screen flex bg-[#F8FAFC]">
       <Sidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -372,6 +414,8 @@ export default function Home() {
         patientsCount={patients.length}
         availableBedsCount={availableBedsCount}
         lowStockCount={lowStockCount}
+        collapsed={sidebarCollapsed}
+        setCollapsed={setSidebarCollapsed}
         mobileOpen={mobileOpen}
         setMobileOpen={setMobileOpen}
       />
@@ -379,14 +423,29 @@ export default function Home() {
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar
           role={role}
-          setRole={handleRoleChange}
+          userName={userName}
+          onChangeRole={handleRoleChange}
+          onSignOut={handleSignOut}
           activeTab={activeTab}
+          onNavigateTab={setActiveTab}
           onOpenMobileMenu={() => setMobileOpen(true)}
+          doctors={doctors}
+          patients={patients}
           appointments={appointments}
           invoices={invoices}
         />
 
-        <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {activeTab === "doctors" && (
+            <AdminPortal
+              doctors={doctors}
+              appointments={appointments}
+              invoices={invoices}
+              beds={beds}
+              onAddDoctor={handleAddDoctor}
+              onRemoveDoctor={handleRemoveDoctor}
+            />
+          )}
           {activeTab === "overview" && (
             <PatientPortal
               doctors={doctors}
@@ -440,14 +499,6 @@ export default function Home() {
               invoices={invoices}
               settings={settings}
               onMarkPaid={handleMarkPaid}
-            />
-          )}
-          {activeTab === "doctors" && (
-            <AdminPortal
-              doctors={doctors}
-              appointments={appointments}
-              onAddDoctor={handleAddDoctor}
-              onRemoveDoctor={handleRemoveDoctor}
             />
           )}
           {activeTab === "settings" && (

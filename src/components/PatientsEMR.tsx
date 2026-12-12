@@ -4,15 +4,20 @@ import { useState } from "react";
 import { Appointment, Patient, Prescription } from "@/lib/types";
 import {
   AlertCircle,
+  CheckCircle2,
   Download,
   Droplets,
   Eye,
   Plus,
-  Search,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
+import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
+import { StatCard } from "./ui/Card";
+import { Column, DataTable } from "./ui/DataTable";
+import { Input, Select } from "./ui/Input";
+import { Modal } from "./ui/Modal";
 
 interface PatientsEMRProps {
   patients: Patient[];
@@ -21,13 +26,16 @@ interface PatientsEMRProps {
   onAddPatient: (p: Omit<Patient, "id" | "patientType">) => void;
 }
 
+/**
+ * Patients & Clinical EMR screen with blood group filters, sortable/paginated
+ * patient table, inline-validated registration modal, and EMR history viewer.
+ */
 export default function PatientsEMR({
   patients,
   appointments,
   prescriptions,
   onAddPatient,
 }: PatientsEMRProps) {
-  const [search, setSearch] = useState("");
   const [bloodFilter, setBloodFilter] = useState("All");
   const [showModal, setShowModal] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -38,15 +46,13 @@ export default function PatientsEMR({
   const [gender, setGender] = useState<"Male" | "Female" | "Other">("Male");
   const [bloodGroup, setBloodGroup] = useState("O+");
   const [allergies, setAllergies] = useState("None");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [toast, setToast] = useState("");
 
-  const filtered = patients.filter((p) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.phone.includes(search);
-    const matchesBlood =
-      bloodFilter === "All" || p.bloodGroup === bloodFilter;
-    return matchesSearch && matchesBlood;
-  });
+  const filteredByBlood =
+    bloodFilter === "All"
+      ? patients
+      : patients.filter((p) => p.bloodGroup === bloodFilter);
 
   const allergyCount = patients.filter(
     (p) => p.allergies.toLowerCase() !== "none"
@@ -55,7 +61,7 @@ export default function PatientsEMR({
   const handleExportCSV = () => {
     const header =
       "ID,Name,Phone,Age,Gender,Blood Group,Allergies,Last Visit\n";
-    const rows = filtered
+    const rows = filteredByBlood
       .map(
         (p) =>
           `${p.id},"${p.name}","${p.phone}",${p.age},${p.gender},${p.bloodGroup},"${p.allergies}",${p.lastVisit}`
@@ -74,7 +80,22 @@ export default function PatientsEMR({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim()) return;
+    const nextErrors: Record<string, string> = {};
+    if (!name.trim() || name.trim().length < 2) {
+      nextErrors.name = "Patient full name must be at least 2 characters.";
+    }
+    if (!phone.trim() || phone.trim().length < 7) {
+      nextErrors.phone = "Enter a valid phone number.";
+    }
+    if (Number(age) < 0 || Number(age) > 120) {
+      nextErrors.age = "Enter an age between 0 and 120.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
     onAddPatient({
       name: name.trim(),
       phone: phone.trim(),
@@ -84,10 +105,91 @@ export default function PatientsEMR({
       allergies: allergies.trim() || "None",
       lastVisit: new Date().toISOString().slice(0, 10),
     });
+
+    setToast(`Patient ${name.trim()} registered in EMR.`);
+    setTimeout(() => setToast(""), 3500);
     setName("");
     setPhone("");
+    setErrors({});
     setShowModal(false);
   };
+
+  const columns: Column<Patient>[] = [
+    {
+      key: "name",
+      header: "Patient",
+      sortValue: (p) => p.name,
+      render: (p) => (
+        <div>
+          <p className="font-semibold text-[#0F172A]">{p.name}</p>
+          <p className="text-xs text-slate-500">{p.phone}</p>
+        </div>
+      ),
+    },
+    {
+      key: "demographics",
+      header: "Age / Gender",
+      sortValue: (p) => p.age,
+      render: (p) => (
+        <span className="text-xs text-slate-700">
+          {p.age} yrs • {p.gender}
+        </span>
+      ),
+    },
+    {
+      key: "bloodGroup",
+      header: "Blood Group",
+      sortValue: (p) => p.bloodGroup,
+      render: (p) => <Badge variant="critical">{p.bloodGroup}</Badge>,
+    },
+    {
+      key: "allergies",
+      header: "Allergies",
+      render: (p) => (
+        <Badge
+          variant={
+            p.allergies.toLowerCase() === "none" ? "neutral" : "warning"
+          }
+        >
+          {p.allergies}
+        </Badge>
+      ),
+    },
+    {
+      key: "type",
+      header: "Type",
+      sortValue: (p) => p.patientType,
+      render: (p) => (
+        <Badge variant={p.patientType === "Inpatient" ? "info" : "neutral"}>
+          {p.patientType}
+        </Badge>
+      ),
+    },
+    {
+      key: "lastVisit",
+      header: "Last Visit",
+      sortValue: (p) => p.lastVisit,
+      render: (p) => (
+        <span className="text-xs text-slate-600">{p.lastVisit}</span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "EMR",
+      align: "right",
+      render: (p) => (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => setSelectedPatient(p)}
+          icon={<Eye className="w-3.5 h-3.5" />}
+        >
+          View EMR
+        </Button>
+      ),
+    },
+  ];
 
   const patientHistoryApts = selectedPatient
     ? appointments.filter(
@@ -104,68 +206,54 @@ export default function PatientsEMR({
 
   return (
     <div className="space-y-6">
-      {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-slate-500">
-              Registered Patients
-            </span>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {patients.length}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Users className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-slate-500">
-              Allergy Alerts
-            </span>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {allergyCount}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-slate-500">
-              Blood Groups Indexed
-            </span>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {new Set(patients.map((p) => p.bloodGroup)).size}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
-            <Droplets className="w-5 h-5" />
-          </div>
-        </div>
+        <StatCard
+          label="Registered Patients"
+          value={patients.length}
+          tone="teal"
+          icon={<Users className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Allergy Alerts"
+          value={allergyCount}
+          tone="amber"
+          icon={<AlertCircle className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Blood Groups Indexed"
+          value={new Set(patients.map((p) => p.bloodGroup)).size}
+          tone="red"
+          icon={<Droplets className="w-5 h-5" />}
+        />
       </div>
 
-      {/* Actions & Filters */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
-        <div className="flex flex-col sm:flex-row gap-3 flex-1">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search patient name or phone..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-            />
-          </div>
+      {toast && (
+        <div
+          role="status"
+          className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          {toast}
+        </div>
+      )}
+
+      <DataTable
+        data={filteredByBlood}
+        columns={columns}
+        rowKey={(p) => p.id}
+        pageSize={6}
+        searchPlaceholder="Search patient name, phone, or allergy..."
+        searchFilter={(p, q) =>
+          p.name.toLowerCase().includes(q) ||
+          p.phone.includes(q) ||
+          p.allergies.toLowerCase().includes(q)
+        }
+        filtersSlot={
           <select
             value={bloodFilter}
             onChange={(e) => setBloodFilter(e.target.value)}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-slate-50 font-medium focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
+            aria-label="Filter by blood group"
+            className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
           >
             <option value="All">All Blood Groups</option>
             {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((bg) => (
@@ -174,266 +262,190 @@ export default function PatientsEMR({
               </option>
             ))}
           </select>
-        </div>
+        }
+        actionsSlot={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              icon={<Download className="w-4 h-4" />}
+            >
+              Export CSV
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setShowModal(true);
+                setErrors({});
+              }}
+              icon={<UserPlus className="w-4 h-4" />}
+            >
+              Register Patient
+            </Button>
+          </>
+        }
+        emptyTitle="No matching patients"
+        emptyDescription="Try clearing your search or blood group filter."
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
-          >
-            <Download className="w-4 h-4" />
-            Export CSV
-          </button>
-          <button
-            onClick={() => setShowModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition shadow-sm"
-          >
-            <UserPlus className="w-4 h-4" />
-            Register Patient
-          </button>
-        </div>
-      </div>
-
-      {/* Patient Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {filtered.map((p) => (
-          <div
-            key={p.id}
-            className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:border-blue-200 transition space-y-4"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-sm">
-                  {p.name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()}
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900">{p.name}</h3>
-                  <p className="text-xs text-slate-500">{p.phone}</p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-100">
-                <Droplets className="w-3.5 h-3.5" />
-                {p.bloodGroup}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs pt-3 border-t border-slate-100">
-              <div>
-                <span className="text-slate-400 block">Age / Gender</span>
-                <span className="font-semibold text-slate-700">
-                  {p.age} yrs • {p.gender}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Last Visit</span>
-                <span className="font-semibold text-slate-700">
-                  {p.lastVisit}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <div className="text-xs bg-slate-50 border border-slate-100 px-3 py-1.5 rounded-xl text-slate-600 truncate flex-1">
-                <span className="font-semibold text-slate-800">Allergies:</span>{" "}
-                {p.allergies}
-              </div>
-              <button
-                onClick={() => setSelectedPatient(p)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition shrink-0"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                EMR
-              </button>
-            </div>
+      {/* Register Patient Modal */}
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title="Register New Patient"
+        subtitle="Create a new clinical EMR profile"
+      >
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <Input
+            label="Full Name"
+            required
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setErrors({ ...errors, name: "" });
+            }}
+            error={errors.name}
+            placeholder="e.g. Hassan Raza"
+          />
+          <Input
+            label="Phone Number"
+            type="tel"
+            required
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setErrors({ ...errors, phone: "" });
+            }}
+            error={errors.phone}
+            placeholder="+92 300 0000000"
+          />
+          <div className="grid grid-cols-3 gap-3">
+            <Input
+              label="Age"
+              type="number"
+              value={age}
+              onChange={(e) => {
+                setAge(e.target.value);
+                setErrors({ ...errors, age: "" });
+              }}
+              error={errors.age}
+            />
+            <Select
+              label="Gender"
+              value={gender}
+              onChange={(e) =>
+                setGender(e.target.value as "Male" | "Female" | "Other")
+              }
+            >
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </Select>
+            <Select
+              label="Blood Group"
+              value={bloodGroup}
+              onChange={(e) => setBloodGroup(e.target.value)}
+            >
+              {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((bg) => (
+                <option key={bg} value={bg}>
+                  {bg}
+                </option>
+              ))}
+            </Select>
           </div>
-        ))}
-      </div>
-
-      {/* Add Patient Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-lg text-slate-900">
-                Register New Patient
-              </h3>
-              <button
-                onClick={() => setShowModal(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Full Name
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Hassan Raza"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Phone
-                </label>
-                <input
-                  required
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+92 300 0000000"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Age
-                  </label>
-                  <input
-                    type="number"
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Gender
-                  </label>
-                  <select
-                    value={gender}
-                    onChange={(e) =>
-                      setGender(e.target.value as "Male" | "Female" | "Other")
-                    }
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Blood
-                  </label>
-                  <select
-                    value={bloodGroup}
-                    onChange={(e) => setBloodGroup(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                  >
-                    {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map(
-                      (bg) => (
-                        <option key={bg} value={bg}>
-                          {bg}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Known Allergies
-                </label>
-                <input
-                  type="text"
-                  value={allergies}
-                  onChange={(e) => setAllergies(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition flex items-center justify-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" />
-                Save Patient Record
-              </button>
-            </form>
+          <Input
+            label="Known Allergies"
+            value={allergies}
+            onChange={(e) => setAllergies(e.target.value)}
+            placeholder="None, Penicillin, etc."
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" icon={<Plus className="w-4 h-4" />}>
+              Save Patient
+            </Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
-      {/* Patient Full EMR Modal */}
-      {selectedPatient && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[85vh] overflow-y-auto space-y-5">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="font-bold text-lg text-slate-900">
-                  {selectedPatient.name} — Clinical EMR
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {selectedPatient.age} yrs • {selectedPatient.gender} • Blood{" "}
-                  {selectedPatient.bloodGroup} • Allergies:{" "}
-                  {selectedPatient.allergies}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedPatient(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+      {/* Clinical EMR Modal */}
+      <Modal
+        open={Boolean(selectedPatient)}
+        onClose={() => setSelectedPatient(null)}
+        title={
+          selectedPatient ? `${selectedPatient.name} — Clinical EMR` : "EMR"
+        }
+        subtitle={
+          selectedPatient
+            ? `${selectedPatient.age} yrs • ${selectedPatient.gender} • Blood ${selectedPatient.bloodGroup} • Allergies: ${selectedPatient.allergies}`
+            : undefined
+        }
+        maxWidth="lg"
+      >
+        {selectedPatient && (
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Visit History ({patientHistoryApts.length})
               </h4>
               {patientHistoryApts.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500">
                   No appointments recorded yet.
                 </p>
               ) : (
                 patientHistoryApts.map((a) => (
                   <div
                     key={a.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs flex justify-between items-center"
+                    className="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs flex justify-between items-center gap-3"
                   >
                     <div>
-                      <p className="font-semibold text-slate-900">
+                      <p className="font-semibold text-[#0F172A]">
                         {a.doctorName} ({a.specialty})
                       </p>
                       <p className="text-slate-500">
                         {a.date} at {a.timeSlot} • {a.reason}
                       </p>
                     </div>
-                    <span className="font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
+                    <Badge
+                      variant={
+                        a.status === "Completed"
+                          ? "success"
+                          : a.status === "Cancelled"
+                          ? "critical"
+                          : "info"
+                      }
+                    >
                       {a.status}
-                    </span>
+                    </Badge>
                   </div>
                 ))
               )}
             </div>
 
-            <div className="space-y-2.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div className="space-y-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Prescriptions ({patientHistoryRx.length})
               </h4>
               {patientHistoryRx.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500">
                   No digital prescriptions issued.
                 </p>
               ) : (
                 patientHistoryRx.map((r) => (
                   <div
                     key={r.id}
-                    className="p-3 rounded-xl bg-blue-50/50 border border-blue-100 text-xs space-y-1"
+                    className="p-3 rounded-lg bg-teal-50/50 border border-teal-200 text-xs space-y-1"
                   >
-                    <p className="font-bold text-slate-900">
+                    <p className="font-semibold text-[#0F172A]">
                       {r.diagnosis} ({r.date})
                     </p>
                     <ul className="list-disc list-inside text-slate-700">
@@ -446,8 +458,8 @@ export default function PatientsEMR({
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

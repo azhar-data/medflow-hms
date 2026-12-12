@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({
+// Load Inter font with clear weights for headings, body, and labels
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "MedFlow — Clinic & Patient Portal",
+  title: "MedFlow HMS — Hospital Management System",
   description:
-    "Modern multi-role clinic appointment booking, doctor schedule, prescriptions, and analytics platform.",
+    "Production-ready Hospital Management System for appointments, clinical EMR, ICU bed control, pharmacy, lab diagnostics, and billing.",
 };
 
 export default function RootLayout({
@@ -21,7 +23,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${jakarta.className} antialiased min-h-screen bg-[#f4f7fb] text-slate-900 selection:bg-blue-100 selection:text-blue-900`}
+        className={`${inter.className} antialiased min-h-screen bg-[#F8FAFC] text-[#0F172A] selection:bg-teal-100 selection:text-teal-900`}
       >
         {children}
       </body>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Doctor, HospitalBed, Patient } from "@/lib/types";
+import { BedStatus, Doctor, HospitalBed, Patient } from "@/lib/types";
 import {
   Activity,
   BedDouble,
@@ -9,8 +9,12 @@ import {
   LogOut,
   UserPlus,
   Wrench,
-  X,
 } from "lucide-react";
+import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
+import { Card, StatCard } from "./ui/Card";
+import { Input, Select } from "./ui/Input";
+import { Modal } from "./ui/Modal";
 
 interface WardsBedsPortalProps {
   beds: HospitalBed[];
@@ -25,6 +29,10 @@ interface WardsBedsPortalProps {
   onToggleMaintenance: (bedId: string) => void;
 }
 
+/**
+ * Wards, ICU & Bed Management screen with ward and status filters,
+ * visual bed grid, and validated patient admission modal.
+ */
 export default function WardsBedsPortal({
   beds,
   doctors,
@@ -34,13 +42,19 @@ export default function WardsBedsPortal({
   onToggleMaintenance,
 }: WardsBedsPortalProps) {
   const [wardFilter, setWardFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState<"All" | BedStatus>("All");
   const [admitBed, setAdmitBed] = useState<HospitalBed | null>(null);
   const [patientName, setPatientName] = useState(patients[0]?.name || "");
   const [doctorName, setDoctorName] = useState(doctors[0]?.name || "");
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
 
   const wards = ["All", ...Array.from(new Set(beds.map((b) => b.wardName)))];
-  const filteredBeds =
-    wardFilter === "All" ? beds : beds.filter((b) => b.wardName === wardFilter);
+  const filteredBeds = beds.filter((b) => {
+    const matchWard = wardFilter === "All" || b.wardName === wardFilter;
+    const matchStatus = statusFilter === "All" || b.status === statusFilter;
+    return matchWard && matchStatus;
+  });
 
   const occupiedCount = beds.filter((b) => b.status === "Occupied").length;
   const availableCount = beds.filter((b) => b.status === "Available").length;
@@ -49,252 +63,263 @@ export default function WardsBedsPortal({
 
   const handleConfirmAdmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!admitBed || !patientName.trim()) return;
+    if (!admitBed) return;
+    if (!patientName.trim() || patientName.trim().length < 2) {
+      setError("Please enter or select a valid patient name.");
+      return;
+    }
     onAdmitPatient(admitBed.id, patientName.trim(), doctorName);
+    setToast(`Patient ${patientName.trim()} admitted to ${admitBed.bedNumber}.`);
+    setTimeout(() => setToast(""), 3500);
+    setError("");
     setAdmitBed(null);
   };
 
   return (
     <div className="space-y-6">
-      {/* KPI Strip */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-slate-500">
-              Total Hospital Beds
-            </span>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {beds.length}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
-            <BedDouble className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-emerald-600">
-              Available Beds
-            </span>
-            <p className="text-2xl font-extrabold text-emerald-900 mt-1">
-              {availableCount}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-rose-600">
-              Occupied Beds
-            </span>
-            <p className="text-2xl font-extrabold text-rose-900 mt-1">
-              {occupiedCount}
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
-            <Activity className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-blue-600">
-              Occupancy Rate
-            </span>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {occupancyRate}%
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs">
-            ICU/ER
-          </div>
-        </div>
+        <StatCard
+          label="Total Hospital Beds"
+          value={beds.length}
+          tone="neutral"
+          icon={<BedDouble className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Available Beds"
+          value={availableCount}
+          tone="green"
+          icon={<CheckCircle2 className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Occupied Beds"
+          value={occupiedCount}
+          tone="red"
+          icon={<Activity className="w-5 h-5" />}
+        />
+        <StatCard
+          label="Occupancy Rate"
+          value={`${occupancyRate}%`}
+          tone={occupancyRate > 80 ? "red" : "teal"}
+          icon={<BedDouble className="w-5 h-5" />}
+        />
       </div>
 
-      {/* Ward Filter Chips */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-2">
-        {wards.map((w) => (
-          <button
-            key={w}
-            onClick={() => setWardFilter(w)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
-              wardFilter === w
-                ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-            }`}
-          >
-            {w}
-          </button>
-        ))}
-      </div>
-
-      {/* Bed Control Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {filteredBeds.map((bed) => (
-          <div
-            key={bed.id}
-            className={`rounded-2xl border p-5 shadow-sm flex flex-col justify-between transition ${
-              bed.status === "Occupied"
-                ? "bg-rose-50/40 border-rose-200"
-                : bed.status === "Maintenance"
-                ? "bg-amber-50/40 border-amber-200"
-                : "bg-white border-slate-200/80 hover:border-blue-200"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-extrabold text-base text-slate-900">
-                  {bed.bedNumber}
-                </span>
-                <span
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                    bed.status === "Occupied"
-                      ? "bg-rose-100 text-rose-700"
-                      : bed.status === "Maintenance"
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-emerald-100 text-emerald-700"
-                  }`}
-                >
-                  {bed.status}
-                </span>
-              </div>
-
-              <p className="text-xs font-semibold text-blue-600 mt-1">
-                {bed.wardName}
-              </p>
-              <p className="text-[11px] text-slate-500">
-                {bed.department} • Rs. {bed.dailyRate.toLocaleString()}/day
-              </p>
-
-              {bed.status === "Occupied" && (
-                <div className="mt-3 p-3 rounded-xl bg-white border border-rose-100 text-xs space-y-1">
-                  <p className="font-bold text-slate-900">
-                    Patient: {bed.patientName}
-                  </p>
-                  <p className="text-slate-500">{bed.assignedDoctor}</p>
-                  <p className="text-[11px] text-slate-400">
-                    Admitted: {bed.admittedDate}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center gap-2">
-              {bed.status === "Available" && (
-                <>
-                  <button
-                    onClick={() => setAdmitBed(bed)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    Admit
-                  </button>
-                  <button
-                    onClick={() => onToggleMaintenance(bed.id)}
-                    title="Set Maintenance"
-                    className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-500"
-                  >
-                    <Wrench className="w-3.5 h-3.5" />
-                  </button>
-                </>
-              )}
-
-              {bed.status === "Occupied" && (
-                <button
-                  onClick={() => onDischargePatient(bed.id)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Discharge Patient
-                </button>
-              )}
-
-              {bed.status === "Maintenance" && (
-                <button
-                  onClick={() => onToggleMaintenance(bed.id)}
-                  className="flex-1 py-2 rounded-xl border border-amber-300 bg-amber-100/70 hover:bg-amber-200/70 text-amber-900 text-xs font-semibold transition"
-                >
-                  Mark Available
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Admit Patient Modal */}
-      {admitBed && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="font-bold text-lg text-slate-900">
-                  Admit Patient to {admitBed.bedNumber}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {admitBed.wardName} • Rs.{" "}
-                  {admitBed.dailyRate.toLocaleString()}/day
-                </p>
-              </div>
-              <button
-                onClick={() => setAdmitBed(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmAdmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Patient Name
-                </label>
-                <input
-                  required
-                  type="text"
-                  list="hospital-patients-list"
-                  value={patientName}
-                  onChange={(e) => setPatientName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                />
-                <datalist id="hospital-patients-list">
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.name} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Attending Doctor
-                </label>
-                <select
-                  value={doctorName}
-                  onChange={(e) => setDoctorName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500"
-                >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.name}>
-                      {d.name} ({d.specialty})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition"
-              >
-                Confirm Admission & Generate Ward Invoice
-              </button>
-            </form>
-          </div>
+      {toast && (
+        <div
+          role="status"
+          className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          {toast}
         </div>
       )}
+
+      {/* Ward & Status Filters */}
+      <Card className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {wards.map((w) => (
+            <button
+              key={w}
+              type="button"
+              onClick={() => setWardFilter(w)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                wardFilter === w
+                  ? "bg-[#0F766E] text-white border-[#0F766E]"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {w}
+            </button>
+          ))}
+        </div>
+
+        <Select
+          aria-label="Filter by bed status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as "All" | BedStatus)}
+          className="w-full lg:w-44 text-xs"
+        >
+          <option value="All">All Bed Statuses</option>
+          <option value="Available">Available</option>
+          <option value="Occupied">Occupied</option>
+          <option value="Maintenance">Maintenance</option>
+        </Select>
+      </Card>
+
+      {/* Bed Grid or Empty State */}
+      {filteredBeds.length === 0 ? (
+        <Card className="p-10 text-center">
+          <p className="text-sm font-semibold text-[#0F172A]">
+            No beds match these filters
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            Select &ldquo;All&rdquo; wards or statuses to view every bed.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {filteredBeds.map((bed) => (
+            <Card
+              key={bed.id}
+              className={`p-5 flex flex-col justify-between ${
+                bed.status === "Occupied"
+                  ? "border-red-200 bg-red-50/20"
+                  : bed.status === "Maintenance"
+                  ? "border-amber-200 bg-amber-50/20"
+                  : "border-slate-200"
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-base text-[#0F172A]">
+                    {bed.bedNumber}
+                  </span>
+                  <Badge
+                    variant={
+                      bed.status === "Occupied"
+                        ? "critical"
+                        : bed.status === "Maintenance"
+                        ? "warning"
+                        : "success"
+                    }
+                  >
+                    {bed.status}
+                  </Badge>
+                </div>
+
+                <p className="text-xs font-semibold text-[#0F766E] mt-1">
+                  {bed.wardName}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {bed.department} • Rs. {bed.dailyRate.toLocaleString()}/day
+                </p>
+
+                {bed.status === "Occupied" && (
+                  <div className="mt-3 p-3 rounded-lg bg-white border border-red-100 text-xs space-y-1">
+                    <p className="font-semibold text-[#0F172A]">
+                      Patient: {bed.patientName}
+                    </p>
+                    <p className="text-slate-600">{bed.assignedDoctor}</p>
+                    <p className="text-[11px] text-slate-400">
+                      Admitted: {bed.admittedDate}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+                {bed.status === "Available" && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setAdmitBed(bed);
+                        setError("");
+                      }}
+                      icon={<UserPlus className="w-3.5 h-3.5" />}
+                    >
+                      Admit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onToggleMaintenance(bed.id)}
+                      title="Toggle Maintenance"
+                      aria-label={`Mark ${bed.bedNumber} maintenance`}
+                      icon={<Wrench className="w-3.5 h-3.5" />}
+                    />
+                  </>
+                )}
+
+                {bed.status === "Occupied" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => onDischargePatient(bed.id)}
+                    icon={<LogOut className="w-3.5 h-3.5" />}
+                  >
+                    Discharge Patient
+                  </Button>
+                )}
+
+                {bed.status === "Maintenance" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => onToggleMaintenance(bed.id)}
+                  >
+                    Mark Available
+                  </Button>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Admit Patient Modal */}
+      <Modal
+        open={Boolean(admitBed)}
+        onClose={() => setAdmitBed(null)}
+        title={
+          admitBed ? `Admit Patient to ${admitBed.bedNumber}` : "Admit Patient"
+        }
+        subtitle={
+          admitBed
+            ? `${admitBed.wardName} • Rs. ${admitBed.dailyRate.toLocaleString()}/day`
+            : undefined
+        }
+      >
+        <form onSubmit={handleConfirmAdmit} noValidate className="space-y-4">
+          <Input
+            label="Patient Name"
+            required
+            list="hospital-patients-list"
+            value={patientName}
+            onChange={(e) => {
+              setPatientName(e.target.value);
+              setError("");
+            }}
+            error={error}
+            helperText="Type a name or pick an existing patient."
+          />
+          <datalist id="hospital-patients-list">
+            {patients.map((p) => (
+              <option key={p.id} value={p.name} />
+            ))}
+          </datalist>
+
+          <Select
+            label="Attending Doctor"
+            value={doctorName}
+            onChange={(e) => setDoctorName(e.target.value)}
+          >
+            {doctors.map((d) => (
+              <option key={d.id} value={d.name}>
+                {d.name} ({d.specialty})
+              </option>
+            ))}
+          </Select>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAdmitBed(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Confirm Admission</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -1,68 +1,70 @@
-<div align="center">
+# MedFlow HMS — Hospital Management System
 
-# 🏥 MedFlow HMS — Enterprise Hospital Management & Patient Portal SaaS
-
-**A full-stack, multi-role Hospital Management System (HMS) featuring Appointment Booking, ICU & Ward Bed Control, Pharmacy & Diagnostic Lab Operations, Clinical EMR, Billing & Invoicing, Command Analytics, and an AI Hospital Assistant.**
-
-[![Next.js](https://img.shields.io/badge/Next.js-15.1-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
-
-</div>
+**MedFlow HMS** is a production-ready, multi-role Hospital Management System and Patient Portal built with **Next.js 15**, **React 19**, **TypeScript**, and **Tailwind CSS**. It unifies outpatient booking, clinical scheduling, inpatient ward and ICU bed control, pharmacy inventory, diagnostic lab orders, billing, and hospital analytics in a single clinical interface.
 
 ---
 
-## 📋 Overview
+## Key Features
 
-**MedFlow HMS** is designed as an end-to-end digital operating system for modern multi-specialty hospitals and clinics. Built with **Next.js 15 App Router**, **TypeScript**, and **Tailwind CSS**, it delivers a clean Medical Royal Blue clinical interface with instant role switching across **Patient**, **Doctor**, and **Hospital Admin** workflows.
-
----
-
-## ✨ Core Modules & Capabilities
-
-| Module | Key Capabilities |
-| :--- | :--- |
-| **🤖 MedFlow AI Assistant** | Live hospital-aware chatbot (`/api/chat`) for symptom-to-specialist triage, ICU/ward bed checks, low-stock pharmacy alerts, billing summaries, and 1-click navigation. |
-| **🩺 Patient Portal & Specialists** | Search 8+ specialists across Cardiology, Neurology, Pediatrics, OB/GYN, Orthopedics, Dermatology, Internal Medicine, and Emergency; book slots with payment method selection; print formatted Rx. |
-| **📅 Doctor Schedule & Queue** | Live appointment queue KPIs, filter by doctor or status (`Scheduled`, `Completed`, `Cancelled`), search patients, and issue digital prescriptions. |
-| **📁 Patients & Clinical EMR** | Centralized inpatient/outpatient directory with blood group indexing, allergy alerts, unified EMR clinical history modal, and **CSV Export**. |
-| **🛏️ Wards, ICU & Bed Control** | Visual bed grid across ICU, Emergency Trauma Bay, Maternity Suite, Pediatrics, Orthopedics, and General Medical wards with **Admit**, **Discharge**, and **Maintenance** workflows. |
-| **💊 Pharmacy & Diagnostic Lab** | Track medicine stock with automated low-stock alerts, `+50 Restock` / `-5 Dispense`, and manage Pathology/Radiology lab orders (`Pending` → `In Progress` → `Ready`). |
-| **💳 Billing & Invoices** | Auto-generated invoices for OPD consultations, Ward/ICU admissions, and Lab orders; `Mark Paid` workflow; printable receipt modal; and **CSV Export**. |
-| **📊 Hospital Command Analytics** | Real-time OPD revenue, completion rate, specialist workload & revenue bars, and dynamic specialist onboarding/removal. |
-| **⚙️ Hospital Settings & Branding** | Customize hospital name, tagline, contact details, and hours with a **Live Letterhead Preview** and one-click demo data reset. |
+- **Branded Role-Based Sign-In:** Clean, centered login screen supporting **Administrator**, **Physician**, and **Patient** portals with quick role switching and sign-out from the user menu.
+- **Hospital Dashboard & Analytics:** Real-time KPIs derived from project data (total billing, appointment completion rate, ward bed occupancy, active specialists), billing breakdown & workload charts, recent activity feed, and specialist roster management.
+- **Specialists & Patient Portal:** Searchable directory across 8 medical departments, validated appointment booking modal with payment method selection, sortable appointments table, and printable digital prescriptions.
+- **Doctor Schedule & Queue:** Live queue summary metrics, filterable and sortable appointment table, visit completion/cancellation actions, and validated digital prescription writer.
+- **Patients & Clinical EMR:** Searchable, sortable, and paginated patient directory with blood group filters, allergy indicators, unified EMR history modal, and CSV export.
+- **Wards & Bed Control:** Visual bed grid covering ICU, Emergency Trauma Bay, Maternity Suite, Pediatrics, Orthopedics, and General Medical wards with patient admission, discharge, and maintenance toggles.
+- **Pharmacy & Diagnostic Lab:** Stock level monitoring with low-stock alerts, quick restock/dispense actions, diagnostic lab order workflow (`Pending` -> `In Progress` -> `Ready`), and validated creation modals.
+- **Billing & Invoices:** Category and status filters, sortable invoice ledger, one-click `Mark Paid`, printable receipt modal, and CSV export.
+- **Hospital Settings & MedFlow Assistant:** Validated hospital profile editor with live letterhead preview, confirmation modal for demo data reset, and a hospital-aware assistant backed by `/api/chat`.
 
 ---
 
-## 🏗️ Project Architecture
+## Tech Stack
+
+- **Framework:** Next.js 15.1.0 (App Router)
+- **UI Library:** React 19 & Tailwind CSS 3.4
+- **Language:** TypeScript 5
+- **Typography:** Inter (`next/font/google`)
+- **Icons:** Lucide React
+- **API Routes:** `/api/health`, `/api/appointments`, `/api/chat`
+
+---
+
+## Folder Structure
 
 ```text
 medflow-hms/
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── appointments/route.ts   # REST API for appointment queries & creation
-│   │   │   ├── chat/route.ts           # Hospital AI Assistant triage & ops endpoint
-│   │   │   └── health/route.ts         # Service health check endpoint
-│   │   ├── globals.css                 # Tailwind directives & print stylesheet rules
-│   │   ├── layout.tsx                  # Root layout with Plus Jakarta Sans typography
-│   │   └── page.tsx                    # Multi-module hospital state & layout shell
+│   │   │   ├── appointments/route.ts
+│   │   │   ├── chat/route.ts
+│   │   │   └── health/route.ts
+│   │   ├── globals.css
+│   │   ├── layout.tsx
+│   │   └── page.tsx
 │   ├── components/
-│   │   ├── AdminPortal.tsx             # Command analytics & specialist management
-│   │   ├── BillingPortal.tsx           # Invoices, receipt preview & CSV export
-│   │   ├── DoctorPortal.tsx            # Doctor queue & digital Rx writer
-│   │   ├── HospitalChatbot.tsx         # Floating MedFlow AI assistant widget
-│   │   ├── Navbar.tsx                  # Top header, role switcher & live alert center
-│   │   ├── PatientPortal.tsx           # Specialist discovery, booking & printable Rx
-│   │   ├── PatientsEMR.tsx             # Patient directory, EMR modal & CSV export
-│   │   ├── PharmacyLabPortal.tsx       # Medicine inventory & lab diagnostics
-│   │   ├── SettingsPortal.tsx          # Branding editor, letterhead preview & reset
-│   │   ├── Sidebar.tsx                 # Responsive clinical navigation sidebar
-│   │   └── WardsBedsPortal.tsx         # ICU, ER & ward bed occupancy management
+│   │   ├── ui/
+│   │   │   ├── Badge.tsx
+│   │   │   ├── Button.tsx
+│   │   │   ├── Card.tsx
+│   │   │   ├── DataTable.tsx
+│   │   │   ├── Input.tsx
+│   │   │   └── Modal.tsx
+│   │   ├── AdminPortal.tsx
+│   │   ├── BillingPortal.tsx
+│   │   ├── DoctorPortal.tsx
+│   │   ├── HospitalChatbot.tsx
+│   │   ├── LoginScreen.tsx
+│   │   ├── Navbar.tsx
+│   │   ├── PatientPortal.tsx
+│   │   ├── PatientsEMR.tsx
+│   │   ├── PharmacyLabPortal.tsx
+│   │   ├── SettingsPortal.tsx
+│   │   ├── Sidebar.tsx
+│   │   └── WardsBedsPortal.tsx
 │   └── lib/
-│       ├── mock-data.ts                # Multi-department hospital seed dataset
-│       └── types.ts                    # Shared TypeScript interfaces
+│       ├── mock-data.ts
+│       └── types.ts
 ├── package.json
 ├── tailwind.config.ts
 ├── tsconfig.json
@@ -71,24 +73,13 @@ medflow-hms/
 
 ---
 
-## 🔌 API Endpoints
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Returns service health status and timestamp |
-| `GET` | `/api/appointments` | Lists initial appointment records |
-| `POST` | `/api/appointments` | Validates and creates a new appointment payload |
-| `POST` | `/api/chat` | Processes symptom triage and live hospital operations queries |
-
----
-
-## 🚀 Getting Started
+## Setup & Installation
 
 ### Prerequisites
 - **Node.js 18+** (LTS recommended)
-- **npm** or **pnpm**
+- **npm**
 
-### Installation
+### Local Development
 
 ```bash
 # 1. Clone the repository
@@ -104,23 +95,30 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
----
-
-## 📦 Production Build
+### Production Build
 
 ```bash
-# Build optimized production bundle
 npm run build
-
-# Start production server
 npm start
 ```
 
-### Deploy on Vercel
-Push this repository to GitHub and import it into [Vercel](https://vercel.com/) — zero extra configuration required.
+---
+
+## Screenshots
+
+> Add your captured screenshots under `docs/screenshots/` to display them here.
+
+| Screen | Preview |
+| :--- | :--- |
+| **Login Screen** | `![Login Screen](docs/screenshots/login.png)` |
+| **Hospital Dashboard** | `![Hospital Dashboard](docs/screenshots/dashboard.png)` |
+| **Specialists & Booking** | `![Patient Portal](docs/screenshots/patient-portal.png)` |
+| **Wards & Bed Control** | `![Wards and Beds](docs/screenshots/wards-beds.png)` |
+| **Pharmacy & Lab** | `![Pharmacy and Lab](docs/screenshots/pharmacy-lab.png)` |
+| **Billing & Invoices** | `![Billing and Invoices](docs/screenshots/billing.png)` |
 
 ---
 
-## 📄 License
+## License
 
-Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
+This project is licensed under the [MIT License](LICENSE).

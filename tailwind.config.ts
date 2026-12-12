@@ -10,8 +10,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
+        // Core design system tokens for MedFlow HMS
+        brand: {
+          DEFAULT: "#0F766E",
+          hover: "#115E59",
+          light: "#F0FDFA",
+          border: "#99F6E4",
+        },
+        surface: "#F8FAFC",
+        ink: "#0F172A",
       },
     },
   },
