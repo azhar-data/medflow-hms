@@ -6,6 +6,7 @@ import Sidebar from "@/components/Sidebar";
 import PatientPortal from "@/components/PatientPortal";
 import DoctorPortal from "@/components/DoctorPortal";
 import AdminPortal from "@/components/AdminPortal";
+import AdminDashboard from "@/components/AdminDashboard";
 import PatientsEMR from "@/components/PatientsEMR";
 import BillingPortal from "@/components/BillingPortal";
 import SettingsPortal from "@/components/SettingsPortal";
@@ -86,7 +87,7 @@ export default function Home() {
     setRole(nextRole);
     if (nextRole === "patient") setActiveTab("overview");
     if (nextRole === "doctor") setActiveTab("appointments");
-    if (nextRole === "admin") setActiveTab("doctors");
+    if (nextRole === "admin") setActiveTab("overview");
   };
 
   const handleAddDoctor = (
@@ -387,7 +388,20 @@ export default function Home() {
         />
 
         <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto">
-          {activeTab === "overview" && (
+          {activeTab === "overview" && role === "admin" && (
+            <AdminDashboard
+              doctors={doctors}
+              patients={patients}
+              appointments={appointments}
+              beds={beds}
+              invoices={invoices}
+              medicines={medicines}
+              labOrders={labOrders}
+              settings={settings}
+              onNavigate={setActiveTab}
+            />
+          )}
+          {activeTab === "overview" && role === "patient" && (
             <PatientPortal
               doctors={doctors}
               appointments={appointments}
