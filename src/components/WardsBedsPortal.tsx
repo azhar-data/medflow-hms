@@ -13,7 +13,7 @@ import {
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Card, StatCard } from "./ui/Card";
-import { Input, Select } from "./ui/Input";
+import { Select } from "./ui/Input";
 import { Modal } from "./ui/Modal";
 
 interface WardsBedsPortalProps {
@@ -23,8 +23,8 @@ interface WardsBedsPortalProps {
   onAdmitPatient: (
     bedId: string,
     patientName: string,
-    doctorName: string
-  ) => void;
+    doctorName: string,
+  ) => Promise<boolean>;
   onDischargePatient: (bedId: string) => void;
   onToggleMaintenance: (bedId: string) => void;
 }
@@ -44,8 +44,8 @@ export default function WardsBedsPortal({
   const [wardFilter, setWardFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState<"All" | BedStatus>("All");
   const [admitBed, setAdmitBed] = useState<HospitalBed | null>(null);
-  const [patientName, setPatientName] = useState(patients[0]?.name || "");
-  const [doctorName, setDoctorName] = useState(doctors[0]?.name || "");
+  const [patientName, setPatientName] = useState(patients[0]?.id || "");
+  const [doctorName, setDoctorName] = useState(doctors[0]?.id || "");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
 
@@ -61,15 +61,15 @@ export default function WardsBedsPortal({
   const occupancyRate =
     beds.length > 0 ? Math.round((occupiedCount / beds.length) * 100) : 0;
 
-  const handleConfirmAdmit = (e: React.FormEvent) => {
+  const handleConfirmAdmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!admitBed) return;
     if (!patientName.trim() || patientName.trim().length < 2) {
       setError("Please enter or select a valid patient name.");
       return;
     }
-    onAdmitPatient(admitBed.id, patientName.trim(), doctorName);
-    setToast(`Patient ${patientName.trim()} admitted to ${admitBed.bedNumber}.`);
+    if (!(await onAdmitPatient(admitBed.id, patientName, doctorName))) return;
+    setToast(`Patient admitted to ${admitBed.bedNumber}.`);
     setTimeout(() => setToast(""), 3500);
     setError("");
     setAdmitBed(null);
@@ -165,8 +165,8 @@ export default function WardsBedsPortal({
                 bed.status === "Occupied"
                   ? "border-red-200 bg-red-50/20"
                   : bed.status === "Maintenance"
-                  ? "border-amber-200 bg-amber-50/20"
-                  : "border-slate-200"
+                    ? "border-amber-200 bg-amber-50/20"
+                    : "border-slate-200"
               }`}
             >
               <div>
@@ -179,8 +179,8 @@ export default function WardsBedsPortal({
                       bed.status === "Occupied"
                         ? "critical"
                         : bed.status === "Maintenance"
-                        ? "warning"
-                        : "success"
+                          ? "warning"
+                          : "success"
                     }
                   >
                     {bed.status}
@@ -278,31 +278,29 @@ export default function WardsBedsPortal({
         }
       >
         <form onSubmit={handleConfirmAdmit} noValidate className="space-y-4">
-          <Input
-            label="Patient Name"
+          <Select
+            label="Patient"
             required
-            list="hospital-patients-list"
             value={patientName}
-            onChange={(e) => {
-              setPatientName(e.target.value);
-              setError("");
-            }}
+            onChange={(e) => setPatientName(e.target.value)}
             error={error}
-            helperText="Type a name or pick an existing patient."
-          />
-          <datalist id="hospital-patients-list">
-            {patients.map((p) => (
-              <option key={p.id} value={p.name} />
-            ))}
-          </datalist>
-
+          >
+            <option value="">Select a patient</option>
+            {patients
+              .filter((p) => p.patientType !== "Inpatient")
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.phone}
+                </option>
+              ))}
+          </Select>
           <Select
             label="Attending Doctor"
             value={doctorName}
             onChange={(e) => setDoctorName(e.target.value)}
           >
             {doctors.map((d) => (
-              <option key={d.id} value={d.name}>
+              <option key={d.id} value={d.id}>
                 {d.name} ({d.specialty})
               </option>
             ))}

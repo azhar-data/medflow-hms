@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 
 interface FieldProps {
   label?: string;
@@ -11,8 +11,7 @@ interface FieldProps {
 }
 
 interface InputProps
-  extends React.InputHTMLAttributes<HTMLInputElement>,
-    FieldProps {
+  extends React.InputHTMLAttributes<HTMLInputElement>, FieldProps {
   leftIcon?: React.ReactNode;
 }
 
@@ -29,7 +28,8 @@ export function Input({
   className = "",
   ...props
 }: InputProps) {
-  const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
+  const generatedId = useId();
+  const inputId = id || generatedId;
   return (
     <div className="space-y-1.5">
       {label && (
@@ -49,6 +49,7 @@ export function Input({
         )}
         <input
           id={inputId}
+          required={required}
           aria-invalid={Boolean(error)}
           className={`w-full ${leftIcon ? "pl-9" : "px-3"} pr-3 py-2 rounded-lg border text-sm text-[#0F172A] bg-white placeholder:text-slate-400 transition focus:outline-none focus:ring-2 ${
             error
@@ -71,8 +72,9 @@ export function Input({
 }
 
 interface SelectProps
-  extends React.SelectHTMLAttributes<HTMLSelectElement>,
-    FieldProps {}
+  extends React.SelectHTMLAttributes<HTMLSelectElement>, FieldProps {
+  options?: { value: string; label: string }[];
+}
 
 /**
  * Reusable select dropdown with consistent styling and validation error support.
@@ -85,9 +87,11 @@ export function Select({
   id,
   className = "",
   children,
+  options,
   ...props
 }: SelectProps) {
-  const selectId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
+  const generatedId = useId();
+  const selectId = id || generatedId;
   return (
     <div className="space-y-1.5">
       {label && (
@@ -101,6 +105,7 @@ export function Select({
       )}
       <select
         id={selectId}
+        required={required}
         aria-invalid={Boolean(error)}
         className={`w-full px-3 py-2 rounded-lg border text-sm text-[#0F172A] bg-white transition focus:outline-none focus:ring-2 ${
           error
@@ -109,6 +114,11 @@ export function Select({
         } ${className}`}
         {...props}
       >
+        {options?.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
         {children}
       </select>
       {error && (
@@ -124,8 +134,7 @@ export function Select({
 }
 
 interface TextareaProps
-  extends React.TextareaHTMLAttributes<HTMLTextAreaElement>,
-    FieldProps {}
+  extends React.TextareaHTMLAttributes<HTMLTextAreaElement>, FieldProps {}
 
 /**
  * Reusable textarea with label and inline validation error support.
@@ -139,7 +148,8 @@ export function Textarea({
   className = "",
   ...props
 }: TextareaProps) {
-  const areaId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
+  const generatedId = useId();
+  const areaId = id || generatedId;
   return (
     <div className="space-y-1.5">
       {label && (
@@ -153,6 +163,7 @@ export function Textarea({
       )}
       <textarea
         id={areaId}
+        required={required}
         aria-invalid={Boolean(error)}
         className={`w-full px-3 py-2 rounded-lg border text-sm text-[#0F172A] bg-white placeholder:text-slate-400 transition focus:outline-none focus:ring-2 ${
           error

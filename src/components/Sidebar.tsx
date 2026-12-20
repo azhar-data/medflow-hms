@@ -1,26 +1,26 @@
 "use client";
-
-import { ClinicSettings, NavTab } from "@/lib/types";
 import {
   Activity,
-  BarChart3,
+  ArrowUpRight,
   BedDouble,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   FlaskConical,
   LayoutDashboard,
-  PanelLeftClose,
-  PanelLeftOpen,
   Settings,
   Stethoscope,
   Users,
   X,
 } from "lucide-react";
-
-interface SidebarProps {
+import { ROLE_TABS } from "@/lib/access";
+import type { ClinicSettings, NavTab, Role } from "@/lib/types";
+interface Props {
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   settings: ClinicSettings;
+  role: Role;
   scheduledCount: number;
   pendingInvoicesCount: number;
   patientsCount: number;
@@ -31,258 +31,208 @@ interface SidebarProps {
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
 }
-
-/**
- * Collapsible clinical navigation sidebar with desktop icon-rail mode
- * and responsive mobile drawer.
- */
-export default function Sidebar({
-  activeTab,
-  setActiveTab,
-  settings,
-  scheduledCount,
-  pendingInvoicesCount,
-  patientsCount,
-  availableBedsCount,
-  lowStockCount,
-  collapsed,
-  setCollapsed,
-  mobileOpen,
-  setMobileOpen,
-}: SidebarProps) {
-  const groups: {
-    title: string;
-    items: {
-      id: NavTab;
-      label: string;
-      icon: React.ReactNode;
-      badge?: number;
-      badgeTone?: string;
-    }[];
-  }[] = [
-    {
-      title: "Clinical Care",
-      items: [
-        {
-          id: "dashboard",
-          label: "Dashboard",
-          icon: <LayoutDashboard className="w-4 h-4" />,
-        },
-        {
-          id: "overview",
-          label: "Specialists & Booking",
-          icon: <Activity className="w-4 h-4" />,
-        },
-        {
-          id: "appointments",
-          label: "Doctor Schedule",
-          icon: <Calendar className="w-4 h-4" />,
-          badge: scheduledCount,
-          badgeTone: "bg-teal-50 text-[#0F766E]",
-        },
-        {
-          id: "patients",
-          label: "Patients & EMR",
-          icon: <Users className="w-4 h-4" />,
-          badge: patientsCount,
-          badgeTone: "bg-slate-100 text-slate-700",
-        },
-        {
-          id: "wards",
-          label: "Wards & Bed Control",
-          icon: <BedDouble className="w-4 h-4" />,
-          badge: availableBedsCount,
-          badgeTone: "bg-emerald-50 text-emerald-700",
-        },
-      ],
-    },
-    {
-      title: "Operations",
-      items: [
-        {
-          id: "pharmacy",
-          label: "Pharmacy & Lab",
-          icon: <FlaskConical className="w-4 h-4" />,
-          badge: lowStockCount,
-          badgeTone: "bg-amber-50 text-amber-700",
-        },
-        {
-          id: "billing",
-          label: "Billing & Invoices",
-          icon: <CreditCard className="w-4 h-4" />,
-          badge: pendingInvoicesCount,
-          badgeTone: "bg-red-50 text-red-700",
-        },
-        {
-          id: "doctors",
-          label: "Specialists & Analytics",
-          icon: <BarChart3 className="w-4 h-4" />,
-        },
-      ],
-    },
-    {
-      title: "System",
-      items: [
-        {
-          id: "settings",
-          label: "Hospital Settings",
-          icon: <Settings className="w-4 h-4" />,
-        },
-      ],
-    },
-  ];
-
-  const handleNavClick = (tab: NavTab) => {
-    setActiveTab(tab);
-    setMobileOpen(false);
-  };
-
-  const renderContent = (isMobileDrawer: boolean) => {
-    const isCollapsed = !isMobileDrawer && collapsed;
-
+const links = [
+  {
+    id: "dashboard",
+    label: "Overview",
+    icon: LayoutDashboard,
+    group: "WORKSPACE",
+  },
+  {
+    id: "overview",
+    label: "Book an appointment",
+    icon: Calendar,
+    group: "WORKSPACE",
+  },
+  {
+    id: "appointments",
+    label: "Appointments",
+    icon: Calendar,
+    group: "PATIENT CARE",
+  },
+  {
+    id: "patients",
+    label: "Patients & records",
+    icon: Users,
+    group: "PATIENT CARE",
+  },
+  {
+    id: "wards",
+    label: "Wards & beds",
+    icon: BedDouble,
+    group: "PATIENT CARE",
+  },
+  {
+    id: "doctors",
+    label: "Medical team",
+    icon: Stethoscope,
+    group: "OPERATIONS",
+  },
+  {
+    id: "pharmacy",
+    label: "Pharmacy & lab",
+    icon: FlaskConical,
+    group: "OPERATIONS",
+  },
+  {
+    id: "billing",
+    label: "Billing & invoices",
+    icon: CreditCard,
+    group: "OPERATIONS",
+  },
+  {
+    id: "settings",
+    label: "Settings & access",
+    icon: Settings,
+    group: "ADMINISTRATION",
+  },
+] as const;
+export default function Sidebar(p: Props) {
+  const render = (mobile: boolean) => {
+    const compact = p.collapsed && !mobile;
+    let lastGroup = "";
     return (
       <div
-        className={`flex flex-col h-full bg-white text-[#0F172A] border-r border-slate-200 transition-all duration-200 ${
-          isCollapsed ? "w-[72px]" : "w-64"
-        }`}
+        className={`flex h-full flex-col bg-[#102d33] text-slate-300 ${compact ? "w-[78px]" : "w-[252px]"}`}
       >
-        {/* Brand & Collapse Toggle */}
-        <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#0F766E] text-white flex items-center justify-center shrink-0">
-              <Stethoscope className="w-5 h-5" />
-            </div>
-            {!isCollapsed && (
-              <div className="min-w-0">
-                <span className="font-bold text-sm tracking-tight text-[#0F172A] block truncate">
-                  MedFlow HMS
-                </span>
-                <span className="text-[11px] text-slate-500 block truncate">
-                  {settings.clinicName}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {isMobileDrawer ? (
+        <div className="flex h-[86px] shrink-0 items-center gap-2.5 px-5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#58d9b5] text-[#102d33]">
+            <Activity size={21} />
+          </span>
+          {!compact && (
+            <span className="text-[23px] font-bold tracking-tight text-white">
+              medflow<span className="text-[#58d9b5]">.</span>
+            </span>
+          )}
+          {mobile && (
             <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-              aria-label="Close navigation menu"
+              aria-label="Close navigation"
+              className="ml-auto p-1"
+              onClick={() => p.setMobileOpen(false)}
             >
-              <X className="w-5 h-5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setCollapsed(!collapsed)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-[#0F766E] hover:bg-slate-100 transition"
-              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            >
-              {isCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
-              ) : (
-                <PanelLeftClose className="w-4 h-4" />
-              )}
+              <X size={18} />
             </button>
           )}
         </div>
-
-        {/* Navigation Groups */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-          {groups.map((group) => (
-            <div key={group.title} className="space-y-1">
-              {!isCollapsed && (
-                <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                  {group.title}
-                </p>
-              )}
-              <nav aria-label={group.title} className="space-y-1">
-                {group.items.map((item) => {
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleNavClick(item.id)}
-                      title={isCollapsed ? item.label : undefined}
-                      className={`w-full flex items-center ${
-                        isCollapsed ? "justify-center px-2" : "justify-between px-3"
-                      } py-2.5 rounded-lg text-sm transition ${
-                        active
-                          ? "bg-teal-50 text-[#0F766E] font-semibold border border-teal-200"
-                          : "text-slate-600 font-medium hover:bg-slate-50 hover:text-[#0F172A] border border-transparent"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <span
-                          className={
-                            active ? "text-[#0F766E]" : "text-slate-400"
-                          }
-                        >
-                          {item.icon}
-                        </span>
-                        {!isCollapsed && (
-                          <span className="truncate">{item.label}</span>
-                        )}
-                      </span>
-                      {!isCollapsed &&
-                        item.badge !== undefined &&
-                        item.badge > 0 && (
-                          <span
-                            className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                              item.badgeTone || "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-          ))}
-        </div>
-
-        {/* Footer Status */}
-        {!isCollapsed && (
-          <div className="p-4 border-t border-slate-100">
-            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#0F172A]">
-                  Hospital Status
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  Active 24/7
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 truncate">
-                {settings.workingHours}
+        {!compact && (
+          <div className="mx-4 mb-6 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.035] p-3">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/10 text-teal-200">
+              <Stethoscope size={16} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-semibold text-white">
+                {p.settings.clinicName}
+              </p>
+              <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-400">
+                {p.role} workspace
               </p>
             </div>
           </div>
         )}
+        <nav
+          aria-label="Main navigation"
+          className="flex-1 space-y-1 overflow-y-auto px-3"
+        >
+          {links
+            .filter((item) => ROLE_TABS[p.role].includes(item.id))
+            .map((item) => {
+              const heading = item.group !== lastGroup;
+              lastGroup = item.group;
+              const count =
+                item.id === "appointments"
+                  ? p.scheduledCount
+                  : item.id === "billing"
+                    ? p.pendingInvoicesCount
+                    : item.id === "pharmacy"
+                      ? p.lowStockCount
+                      : 0;
+              return (
+                <div key={item.id}>
+                  {heading && !compact && (
+                    <p className="px-3 pb-2 pt-5 text-[9px] font-semibold tracking-[.16em] text-slate-500">
+                      {item.group}
+                    </p>
+                  )}
+                  <button
+                    aria-current={p.activeTab === item.id ? "page" : undefined}
+                    title={compact ? item.label : undefined}
+                    onClick={() => {
+                      p.setActiveTab(item.id);
+                      p.setMobileOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[12px] transition ${p.activeTab === item.id ? "bg-[#58d9b5] font-semibold text-[#102d33]" : "text-slate-300 hover:bg-white/5 hover:text-white"} ${compact ? "justify-center" : ""}`}
+                  >
+                    <item.icon size={17} className="shrink-0" />
+                    {!compact && (
+                      <>
+                        <span className="flex-1">{item.label}</span>
+                        {count > 0 && (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[9px] ${p.activeTab === item.id ? "bg-black/10" : "bg-white/10 text-teal-100"}`}
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+        </nav>
+        <div className="p-4">
+          {!compact && (
+            <div className="mb-4 rounded-xl border border-white/10 p-3">
+              <div className="flex items-center justify-between text-[10px] text-teal-100">
+                <span className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#58d9b5]" />
+                  Connected workspace
+                </span>
+                <ArrowUpRight size={12} />
+              </div>
+              <p className="mt-2 text-[9px] leading-4 text-slate-400">
+                A little more clarity.
+                <br />A lot more room to care.
+              </p>
+            </div>
+          )}
+          <button
+            onClick={() => p.setCollapsed(!p.collapsed)}
+            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
+            className="hidden w-full items-center gap-2 rounded-lg px-2 py-2 text-[10px] text-slate-400 hover:bg-white/5 md:flex"
+          >
+            {compact ? (
+              <ChevronRight size={16} />
+            ) : (
+              <>
+                <ChevronLeft size={16} />
+                Collapse menu
+              </>
+            )}
+          </button>
+        </div>
       </div>
     );
   };
-
   return (
     <>
-      <aside className="hidden md:block shrink-0 sticky top-0 h-screen">
-        {renderContent(false)}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded focus:bg-white focus:p-3"
+      >
+        Skip to main content
+      </a>
+      <aside className="sticky top-0 hidden h-screen shrink-0 md:block">
+        {render(false)}
       </aside>
-
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
-            onClick={() => setMobileOpen(false)}
+      {p.mobileOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <button
+            aria-label="Close navigation overlay"
+            className="fixed inset-0 bg-slate-950/60"
+            onClick={() => p.setMobileOpen(false)}
           />
-          <div className="relative z-10 h-full">{renderContent(true)}</div>
+          <aside className="relative h-full">{render(true)}</aside>
         </div>
       )}
     </>

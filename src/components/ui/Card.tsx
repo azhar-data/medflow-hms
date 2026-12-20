@@ -11,7 +11,7 @@ interface CardProps {
 export function Card({ children, className = "" }: CardProps) {
   return (
     <div
-      className={`bg-white rounded-xl border border-slate-200 shadow-sm ${className}`}
+      className={`bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_8px_rgba(15,23,42,0.025)] ${className}`}
     >
       {children}
     </div>
@@ -68,14 +68,14 @@ export function StatCard({
     <Card className="p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-medium text-slate-500">{label}</p>
-          <p className="text-2xl font-bold text-[#0F172A] mt-1 tracking-tight">
+          <p className="text-[11px] font-medium text-slate-500">{label}</p>
+          <p className="text-[30px] leading-tight font-semibold text-[#0F172A] mt-1 tracking-tight">
             {value}
           </p>
           {helper && <p className="text-xs text-slate-500 mt-1">{helper}</p>}
         </div>
         <div
-          className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${TONE_MAP[tone]}`}
+          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${TONE_MAP[tone]}`}
         >
           {icon}
         </div>

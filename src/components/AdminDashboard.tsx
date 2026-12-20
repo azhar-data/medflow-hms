@@ -82,7 +82,9 @@ export default function AdminDashboard({
   const occupied = beds.filter((b) => b.status === "Occupied").length;
   const available = beds.filter((b) => b.status === "Available").length;
   const maintenance = beds.filter((b) => b.status === "Maintenance").length;
-  const occupancy = beds.length ? Math.round((occupied / beds.length) * 100) : 0;
+  const occupancy = beds.length
+    ? Math.round((occupied / beds.length) * 100)
+    : 0;
 
   const paid = invoices
     .filter((i) => i.status === "Paid")
@@ -391,7 +393,9 @@ export default function AdminDashboard({
                           <p className="font-semibold text-[#0F172A]">
                             {a.patientName}
                           </p>
-                          <p className="text-xs text-slate-500">{a.specialty}</p>
+                          <p className="text-xs text-slate-500">
+                            {a.specialty}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -407,8 +411,8 @@ export default function AdminDashboard({
                           a.status === "Completed"
                             ? "success"
                             : a.status === "Cancelled"
-                            ? "critical"
-                            : "info"
+                              ? "critical"
+                              : "info"
                         }
                       >
                         {a.status}

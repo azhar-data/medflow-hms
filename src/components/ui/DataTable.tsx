@@ -78,7 +78,7 @@ export function DataTable<T>({
   const currentPage = Math.min(page, totalPages);
   const pageRows = sorted.slice(
     (currentPage - 1) * pageSize,
-    currentPage * pageSize
+    currentPage * pageSize,
   );
 
   const toggleSort = (key: string) => {

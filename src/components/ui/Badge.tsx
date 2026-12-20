@@ -1,11 +1,7 @@
 import React from "react";
 
 export type BadgeVariant =
-  | "success"
-  | "warning"
-  | "critical"
-  | "info"
-  | "neutral";
+  "success" | "warning" | "critical" | "info" | "neutral";
 
 const BADGE_CLASSES: Record<BadgeVariant, string> = {
   success: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20",

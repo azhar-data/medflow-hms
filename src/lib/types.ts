@@ -12,7 +12,7 @@ export type NavTab =
   | "settings";
 
 export type AppointmentStatus = "Scheduled" | "Completed" | "Cancelled";
-export type InvoiceStatus = "Paid" | "Pending";
+export type InvoiceStatus = "Paid" | "Pending" | "Void";
 export type PaymentMethod = "Cash" | "Card" | "Online";
 export type BedStatus = "Available" | "Occupied" | "Maintenance";
 export type LabStatus = "Pending" | "In Progress" | "Ready";
@@ -45,6 +45,7 @@ export interface Patient {
 }
 
 export interface Appointment {
+  patientId?: string;
   id: string;
   patientName: string;
   patientPhone: string;
@@ -59,6 +60,8 @@ export interface Appointment {
 }
 
 export interface Prescription {
+  patientId?: string;
+  doctorId?: string;
   id: string;
   appointmentId: string;
   patientName: string;
@@ -103,6 +106,8 @@ export interface MedicineItem {
 }
 
 export interface LabTestOrder {
+  patientId?: string;
+  doctorId?: string;
   id: string;
   patientName: string;
   doctorName: string;

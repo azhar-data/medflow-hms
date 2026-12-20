@@ -9,8 +9,59 @@
 }
 
 body {
+  font-family: "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
   color: var(--foreground);
   background: var(--background);
+}
+
+.login-layout {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+}
+.login-input {
+  width: 100%;
+  height: 48px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: #fff;
+  color: #0f172a;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.login-input:focus {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px #0f766e15;
+}
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+  cursor: wait;
+}
+@media (max-width: 850px) {
+  .login-layout {
+    grid-template-columns: 1fr;
+  }
+  .login-story {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Accessible focus-visible ring across keyboard navigation */
@@ -39,6 +90,32 @@ body {
 }
 
 @media print {
+  body:has([role="dialog"]) * {
+    visibility: hidden;
+  }
+  body:has([role="dialog"]) [role="dialog"],
+  body:has([role="dialog"]) [role="dialog"] * {
+    visibility: visible;
+  }
+  [role="dialog"] {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    background: white !important;
+    backdrop-filter: none !important;
+  }
+  [role="dialog"] > div {
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  [role="dialog"] button {
+    display: none !important;
+  }
   aside,
   header,
   .no-print {
