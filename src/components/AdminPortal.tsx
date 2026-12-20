@@ -24,8 +24,8 @@ interface AdminPortalProps {
   invoices: Invoice[];
   beds: HospitalBed[];
   onAddDoctor: (
-    doc: Omit<Doctor, "id" | "rating" | "avatarColor" | "patientsCount">
-  ) => void;
+    doc: Omit<Doctor, "id" | "rating" | "avatarColor" | "patientsCount">,
+  ) => Promise<boolean>;
   onRemoveDoctor: (id: string) => void;
 }
 
@@ -52,13 +52,15 @@ export default function AdminPortal({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Real metrics derived strictly from state
-  const totalRevenue = invoices.reduce((sum, inv) => sum + inv.amount, 0);
+  const totalRevenue = invoices
+    .filter((inv) => inv.status !== "Void")
+    .reduce((sum, inv) => sum + inv.amount, 0);
   const paidRevenue = invoices
     .filter((i) => i.status === "Paid")
     .reduce((sum, inv) => sum + inv.amount, 0);
 
   const completedCount = appointments.filter(
-    (a) => a.status === "Completed"
+    (a) => a.status === "Completed",
   ).length;
   const completionRate =
     appointments.length > 0
@@ -77,10 +79,7 @@ export default function AdminPortal({
       .reduce((s, i) => s + i.amount, 0);
     return { category: cat, amount };
   });
-  const maxCategoryAmount = Math.max(
-    ...categoryStats.map((c) => c.amount),
-    1
-  );
+  const maxCategoryAmount = Math.max(...categoryStats.map((c) => c.amount), 1);
 
   // Doctor workload computed from real appointments
   const doctorWorkload = doctors.map((doc) => {
@@ -110,7 +109,7 @@ export default function AdminPortal({
     })),
   ].slice(0, 5);
 
-  const handleCreateDoctor = (e: React.FormEvent) => {
+  const handleCreateDoctor = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
     if (!name.trim() || name.trim().length < 3) {
@@ -134,7 +133,7 @@ export default function AdminPortal({
       return;
     }
 
-    onAddDoctor({
+    const saved = await onAddDoctor({
       name: name.trim().startsWith("Dr.") ? name.trim() : `Dr. ${name.trim()}`,
       specialty: specialty.trim(),
       department: specialty.trim(),
@@ -144,6 +143,7 @@ export default function AdminPortal({
       availableDays: ["Mon", "Wed", "Fri"],
       slots: ["09:00 AM", "11:00 AM", "03:00 PM"],
     });
+    if (!saved) return;
 
     setName("");
     setErrors({});
@@ -209,7 +209,7 @@ export default function AdminPortal({
           className="text-red-600 hover:bg-red-50"
           icon={<Trash2 className="w-4 h-4" />}
         >
-          Remove
+          Deactivate
         </Button>
       ),
     },
@@ -338,8 +338,8 @@ export default function AdminPortal({
                     act.status === "Completed" || act.status === "Paid"
                       ? "success"
                       : act.status === "Cancelled"
-                      ? "critical"
-                      : "warning"
+                        ? "critical"
+                        : "warning"
                   }
                 >
                   {act.status}
@@ -460,16 +460,14 @@ export default function AdminPortal({
       <Modal
         open={Boolean(confirmRemoveDoc)}
         onClose={() => setConfirmRemoveDoc(null)}
-        title="Remove Specialist"
+        title="Deactivate Specialist"
         subtitle="This removes the physician from future bookings."
         maxWidth="sm"
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
             Are you sure you want to remove{" "}
-            <strong className="text-[#0F172A]">
-              {confirmRemoveDoc?.name}
-            </strong>{" "}
+            <strong className="text-[#0F172A]">{confirmRemoveDoc?.name}</strong>{" "}
             ({confirmRemoveDoc?.specialty}) from the active roster?
           </p>
           <div className="flex justify-end gap-2">

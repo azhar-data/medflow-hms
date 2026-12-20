@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { downloadCSV } from "@/lib/csv";
 import { ClinicSettings, Invoice } from "@/lib/types";
 import {
   CheckCircle2,
@@ -18,6 +19,7 @@ import { Modal } from "./ui/Modal";
 
 interface BillingPortalProps {
   invoices: Invoice[];
+  readOnly?: boolean;
   settings: ClinicSettings;
   onMarkPaid: (id: string) => void;
 }
@@ -28,10 +30,13 @@ interface BillingPortalProps {
  */
 export default function BillingPortal({
   invoices,
+  readOnly = false,
   settings,
   onMarkPaid,
 }: BillingPortalProps) {
-  const [filter, setFilter] = useState<"All" | "Paid" | "Pending">("All");
+  const [filter, setFilter] = useState<"All" | "Paid" | "Pending" | "Void">(
+    "All",
+  );
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
 
@@ -42,7 +47,9 @@ export default function BillingPortal({
     return matchStatus && matchCategory;
   });
 
-  const totalBilled = invoices.reduce((s, i) => s + i.amount, 0);
+  const totalBilled = invoices
+    .filter((i) => i.status !== "Void")
+    .reduce((s, i) => s + i.amount, 0);
   const paidTotal = invoices
     .filter((i) => i.status === "Paid")
     .reduce((s, i) => s + i.amount, 0);
@@ -50,25 +57,29 @@ export default function BillingPortal({
     .filter((i) => i.status === "Pending")
     .reduce((s, i) => s + i.amount, 0);
 
-  const handleExportCSV = () => {
-    const header =
-      "Invoice ID,Patient,Category,Doctor,Date,Amount,Status,Method\n";
-    const rows = filtered
-      .map(
-        (i) =>
-          `${i.id},"${i.patientName}","${i.category}","${i.doctorName}",${i.date},${i.amount},${i.status},${i.paymentMethod}`
-      )
-      .join("\n");
-    const blob = new Blob([header + rows], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `medflow-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExportCSV = () =>
+    downloadCSV("medflow-invoices.csv", [
+      [
+        "Invoice ID",
+        "Patient",
+        "Category",
+        "Doctor",
+        "Date",
+        "Amount",
+        "Status",
+        "Method",
+      ],
+      ...filtered.map((i) => [
+        i.id,
+        i.patientName,
+        i.category,
+        i.doctorName,
+        i.date,
+        i.amount,
+        i.status,
+        i.paymentMethod,
+      ]),
+    ]);
 
   const columns: Column<Invoice>[] = [
     {
@@ -125,7 +136,15 @@ export default function BillingPortal({
       header: "Status",
       sortValue: (i) => i.status,
       render: (i) => (
-        <Badge variant={i.status === "Paid" ? "success" : "warning"}>
+        <Badge
+          variant={
+            i.status === "Paid"
+              ? "success"
+              : i.status === "Void"
+                ? "neutral"
+                : "warning"
+          }
+        >
           {i.status}
         </Badge>
       ),
@@ -136,7 +155,7 @@ export default function BillingPortal({
       align: "right",
       render: (i) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          {i.status === "Pending" && (
+          {!readOnly && i.status === "Pending" && (
             <Button
               type="button"
               size="sm"
@@ -153,7 +172,7 @@ export default function BillingPortal({
             onClick={() => setPreviewInvoice(i)}
             icon={<Printer className="w-3.5 h-3.5" />}
           >
-            Receipt
+            View invoice
           </Button>
         </div>
       ),
@@ -207,7 +226,7 @@ export default function BillingPortal({
               <option value="Ward & ICU">Ward & ICU</option>
               <option value="Lab & Pharmacy">Lab & Pharmacy</option>
             </select>
-            {(["All", "Paid", "Pending"] as const).map((tab) => (
+            {(["All", "Paid", "Pending", "Void"] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -250,9 +269,9 @@ export default function BillingPortal({
             <div className="flex items-center justify-between">
               <div>
                 <span className="text-xs text-slate-500 block">
-                  Receipt No.
+                  Invoice No.
                 </span>
-                <span className="font-bold text-sm text-[#0F172A]">
+                <span className="font-bold text-sm text-[#0F172A] break-all">
                   {previewInvoice.id}
                 </span>
               </div>
@@ -317,7 +336,7 @@ export default function BillingPortal({
                 onClick={() => window.print()}
                 icon={<Printer className="w-4 h-4" />}
               >
-                Print Receipt
+                Print Invoice
               </Button>
             </div>
           </div>

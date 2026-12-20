@@ -7,6 +7,7 @@ import {
   ClinicSettings,
   Doctor,
   PaymentMethod,
+  Patient,
   Prescription,
 } from "@/lib/types";
 import {
@@ -33,10 +34,12 @@ interface PatientPortalProps {
   appointments: Appointment[];
   prescriptions: Prescription[];
   settings: ClinicSettings;
+  patients: Patient[];
+  currentPatientId?: string | null;
   onBookAppointment: (
     apt: Omit<Appointment, "id" | "status">,
-    paymentMethod: PaymentMethod
-  ) => void;
+    paymentMethod: PaymentMethod,
+  ) => Promise<boolean>;
   onUpdateStatus: (id: string, status: AppointmentStatus) => void;
 }
 
@@ -49,6 +52,8 @@ export default function PatientPortal({
   appointments,
   prescriptions,
   settings,
+  patients,
+  currentPatientId,
   onBookAppointment,
   onUpdateStatus,
 }: PatientPortalProps) {
@@ -58,9 +63,15 @@ export default function PatientPortal({
   const [bookingDoctor, setBookingDoctor] = useState<Doctor | null>(null);
   const [previewRx, setPreviewRx] = useState<Prescription | null>(null);
 
-  const [patientName, setPatientName] = useState("");
-  const [patientPhone, setPatientPhone] = useState("");
-  const [date, setDate] = useState("2026-12-14");
+  const [selectedPatientId, setSelectedPatientId] = useState(
+    currentPatientId || patients[0]?.id || "",
+  );
+  const selectedPatient = patients.find((p) => p.id === selectedPatientId);
+  const patientName = selectedPatient?.name || "";
+  const patientPhone = selectedPatient?.phone || "";
+  const [date, setDate] = useState(
+    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }),
+  );
   const [timeSlot, setTimeSlot] = useState("");
   const [reason, setReason] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Cash");
@@ -94,7 +105,7 @@ export default function PatientPortal({
     setErrors({});
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingDoctor) return;
 
@@ -114,8 +125,9 @@ export default function PatientPortal({
       return;
     }
 
-    onBookAppointment(
+    const saved = await onBookAppointment(
       {
+        patientId: selectedPatientId,
         patientName: patientName.trim(),
         patientPhone: patientPhone.trim(),
         doctorId: bookingDoctor.id,
@@ -126,12 +138,11 @@ export default function PatientPortal({
         reason: reason.trim() || "General Consultation",
         fee: bookingDoctor.fee,
       },
-      paymentMethod
+      paymentMethod,
     );
+    if (!saved) return;
 
     setBookingDoctor(null);
-    setPatientName("");
-    setPatientPhone("");
     setReason("");
     setErrors({});
     setBookedToast(true);
@@ -177,8 +188,8 @@ export default function PatientPortal({
             a.status === "Completed"
               ? "success"
               : a.status === "Cancelled"
-              ? "critical"
-              : "info"
+                ? "critical"
+                : "info"
           }
         >
           {a.status}
@@ -329,7 +340,7 @@ export default function PatientPortal({
                   <span>•</span>
                   <span className="inline-flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-slate-400" />
-                    {doc.patientsCount.toLocaleString()}+
+                    {doc.patientsCount.toLocaleString()} patients
                   </span>
                 </div>
 
@@ -396,7 +407,7 @@ export default function PatientPortal({
                     >
                       {st}
                     </button>
-                  )
+                  ),
                 )}
               </div>
             }
@@ -470,28 +481,28 @@ export default function PatientPortal({
       >
         {bookingDoctor && (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            <Input
-              label="Patient Full Name"
+            <Select
+              label="Patient"
               required
-              value={patientName}
-              onChange={(e) => {
-                setPatientName(e.target.value);
-                setErrors({ ...errors, patientName: "" });
-              }}
+              disabled={!!currentPatientId}
+              value={selectedPatientId}
+              onChange={(e) => setSelectedPatientId(e.target.value)}
               error={errors.patientName}
-              placeholder="e.g. Zainab Tariq"
-            />
-
+            >
+              <option value="">Choose a registered patient</option>
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.phone}
+                </option>
+              ))}
+            </Select>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Phone Number"
                 type="tel"
                 required
                 value={patientPhone}
-                onChange={(e) => {
-                  setPatientPhone(e.target.value);
-                  setErrors({ ...errors, patientPhone: "" });
-                }}
+                readOnly
                 error={errors.patientPhone}
                 placeholder="+92 300 0000000"
               />
@@ -512,6 +523,9 @@ export default function PatientPortal({
               <Input
                 label="Visit Date"
                 type="date"
+                min={new Date().toLocaleDateString("en-CA", {
+                  timeZone: "Asia/Karachi",
+                })}
                 required
                 value={date}
                 onChange={(e) => {
@@ -533,6 +547,10 @@ export default function PatientPortal({
               </Select>
             </div>
 
+            <p className="text-[11px] text-slate-500">
+              Available days: {bookingDoctor.availableDays.join(", ")}. Payment
+              is confirmed separately by the billing desk.
+            </p>
             <Textarea
               label="Reason for Visit"
               rows={2}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { downloadCSV } from "@/lib/csv";
 import { Appointment, Patient, Prescription } from "@/lib/types";
 import {
   AlertCircle,
@@ -21,9 +22,10 @@ import { Modal } from "./ui/Modal";
 
 interface PatientsEMRProps {
   patients: Patient[];
+  readOnly?: boolean;
   appointments: Appointment[];
   prescriptions: Prescription[];
-  onAddPatient: (p: Omit<Patient, "id" | "patientType">) => void;
+  onAddPatient: (p: Omit<Patient, "id" | "patientType">) => Promise<boolean>;
 }
 
 /**
@@ -32,6 +34,7 @@ interface PatientsEMRProps {
  */
 export default function PatientsEMR({
   patients,
+  readOnly = false,
   appointments,
   prescriptions,
   onAddPatient,
@@ -42,10 +45,10 @@ export default function PatientsEMR({
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [age, setAge] = useState("30");
+  const [age, setAge] = useState("");
   const [gender, setGender] = useState<"Male" | "Female" | "Other">("Male");
-  const [bloodGroup, setBloodGroup] = useState("O+");
-  const [allergies, setAllergies] = useState("None");
+  const [bloodGroup, setBloodGroup] = useState("Unknown");
+  const [allergies, setAllergies] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState("");
 
@@ -55,30 +58,34 @@ export default function PatientsEMR({
       : patients.filter((p) => p.bloodGroup === bloodFilter);
 
   const allergyCount = patients.filter(
-    (p) => p.allergies.toLowerCase() !== "none"
+    (p) => p.allergies.toLowerCase() !== "none",
   ).length;
 
-  const handleExportCSV = () => {
-    const header =
-      "ID,Name,Phone,Age,Gender,Blood Group,Allergies,Last Visit\n";
-    const rows = filteredByBlood
-      .map(
-        (p) =>
-          `${p.id},"${p.name}","${p.phone}",${p.age},${p.gender},${p.bloodGroup},"${p.allergies}",${p.lastVisit}`
-      )
-      .join("\n");
-    const blob = new Blob([header + rows], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `medflow-patients-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExportCSV = () =>
+    downloadCSV("medflow-patients.csv", [
+      [
+        "ID",
+        "Name",
+        "Phone",
+        "Age",
+        "Gender",
+        "Blood Group",
+        "Allergies",
+        "Last Visit",
+      ],
+      ...filteredByBlood.map((p) => [
+        p.id,
+        p.name,
+        p.phone,
+        p.age,
+        p.gender,
+        p.bloodGroup,
+        p.allergies,
+        p.lastVisit,
+      ]),
+    ]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
     if (!name.trim() || name.trim().length < 2) {
@@ -87,7 +94,12 @@ export default function PatientsEMR({
     if (!phone.trim() || phone.trim().length < 7) {
       nextErrors.phone = "Enter a valid phone number.";
     }
-    if (Number(age) < 0 || Number(age) > 120) {
+    if (
+      !age.trim() ||
+      !Number.isInteger(Number(age)) ||
+      Number(age) < 0 ||
+      Number(age) > 120
+    ) {
       nextErrors.age = "Enter an age between 0 and 120.";
     }
 
@@ -96,15 +108,16 @@ export default function PatientsEMR({
       return;
     }
 
-    onAddPatient({
+    const saved = await onAddPatient({
       name: name.trim(),
       phone: phone.trim(),
-      age: Number(age) || 30,
+      age: Number(age),
       gender,
       bloodGroup,
-      allergies: allergies.trim() || "None",
+      allergies: allergies.trim() || "Unknown",
       lastVisit: new Date().toISOString().slice(0, 10),
     });
+    if (!saved) return;
 
     setToast(`Patient ${name.trim()} registered in EMR.`);
     setTimeout(() => setToast(""), 3500);
@@ -147,9 +160,7 @@ export default function PatientsEMR({
       header: "Allergies",
       render: (p) => (
         <Badge
-          variant={
-            p.allergies.toLowerCase() === "none" ? "neutral" : "warning"
-          }
+          variant={p.allergies.toLowerCase() === "none" ? "neutral" : "warning"}
         >
           {p.allergies}
         </Badge>
@@ -192,16 +203,10 @@ export default function PatientsEMR({
   ];
 
   const patientHistoryApts = selectedPatient
-    ? appointments.filter(
-        (a) =>
-          a.patientName.toLowerCase() === selectedPatient.name.toLowerCase()
-      )
+    ? appointments.filter((a) => a.patientId === selectedPatient.id)
     : [];
   const patientHistoryRx = selectedPatient
-    ? prescriptions.filter(
-        (r) =>
-          r.patientName.toLowerCase() === selectedPatient.name.toLowerCase()
-      )
+    ? prescriptions.filter((r) => r.patientId === selectedPatient.id)
     : [];
 
   return (
@@ -277,6 +282,7 @@ export default function PatientsEMR({
             <Button
               type="button"
               size="sm"
+              disabled={readOnly}
               onClick={() => {
                 setShowModal(true);
                 setErrors({});
@@ -349,7 +355,17 @@ export default function PatientsEMR({
               value={bloodGroup}
               onChange={(e) => setBloodGroup(e.target.value)}
             >
-              {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((bg) => (
+              {[
+                "Unknown",
+                "A+",
+                "A-",
+                "B+",
+                "B-",
+                "O+",
+                "O-",
+                "AB+",
+                "AB-",
+              ].map((bg) => (
                 <option key={bg} value={bg}>
                   {bg}
                 </option>
@@ -420,8 +436,8 @@ export default function PatientsEMR({
                         a.status === "Completed"
                           ? "success"
                           : a.status === "Cancelled"
-                          ? "critical"
-                          : "info"
+                            ? "critical"
+                            : "info"
                       }
                     >
                       {a.status}

@@ -10,13 +10,7 @@ import {
   MedicineItem,
   NavTab,
 } from "@/lib/types";
-import {
-  ArrowRight,
-  Bot,
-  MessageSquare,
-  Send,
-  X,
-} from "lucide-react";
+import { ArrowRight, Bot, MessageSquare, Send, X } from "lucide-react";
 
 interface ChatMessage {
   id: string;
@@ -45,14 +39,9 @@ const QUICK_PROMPTS = [
 ];
 
 /**
- * Floating MedFlow AI Assistant widget backed by /api/chat.
+ * Floating MedFlow Hospital Assistant widget backed by /api/chat.
  */
 export default function HospitalChatbot({
-  doctors,
-  beds,
-  medicines,
-  appointments,
-  invoices,
   settings,
   onNavigateTab,
 }: HospitalChatbotProps) {
@@ -63,7 +52,7 @@ export default function HospitalChatbot({
     {
       id: "welcome",
       sender: "bot",
-      text: `Welcome to **${settings.clinicName}**. Ask about specialists, symptoms, ICU bed availability, pharmacy stock, or billing.`,
+      text: `Welcome to **${settings.clinicName}**. Ask about specialists, appointments, hospital contact details, or billing.`,
     },
   ]);
 
@@ -93,17 +82,11 @@ export default function HospitalChatbot({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: trimmed,
-          context: {
-            doctors,
-            beds,
-            medicines,
-            appointments,
-            invoices,
-            settings,
-          },
         }),
       });
       const data = await res.json();
+      if (!res.ok)
+        throw new Error(data.error || "Unable to process your request.");
       setMessages((prev) => [
         ...prev,
         {
@@ -140,7 +123,7 @@ export default function HospitalChatbot({
             </strong>
           ) : (
             part
-          )
+          ),
         )}
       </span>
     ));
@@ -158,7 +141,7 @@ export default function HospitalChatbot({
             <span className="text-xs font-semibold block leading-none">
               MedFlow Assistant
             </span>
-            <span className="text-[11px] text-teal-100">Triage & Ops</span>
+            <span className="text-[11px] text-teal-100">Workspace help</span>
           </div>
         </button>
       )}
@@ -167,7 +150,7 @@ export default function HospitalChatbot({
         <div
           role="dialog"
           aria-label="MedFlow Hospital Assistant"
-          className="w-[340px] sm:w-[380px] h-[500px] bg-white rounded-xl shadow-xl border border-slate-200 flex flex-col overflow-hidden"
+          className="w-[min(340px,calc(100vw-32px))] sm:w-[380px] h-[min(500px,calc(100dvh-40px))] bg-white rounded-xl shadow-xl border border-slate-200 flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="bg-[#0F766E] text-white px-4 py-3 flex items-center justify-between">
@@ -178,7 +161,7 @@ export default function HospitalChatbot({
               <div>
                 <h3 className="font-semibold text-sm">MedFlow Assistant</h3>
                 <p className="text-[11px] text-teal-100">
-                  Live Hospital Triage & Ops
+                  Hospital information & workspace help
                 </p>
               </div>
             </div>

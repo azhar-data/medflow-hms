@@ -8,12 +8,7 @@ import {
   MedicineItem,
   Patient,
 } from "@/lib/types";
-import {
-  AlertTriangle,
-  FlaskConical,
-  Pill,
-  Plus,
-} from "lucide-react";
+import { AlertTriangle, FlaskConical, Pill, Plus } from "lucide-react";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { StatCard } from "./ui/Card";
@@ -23,13 +18,16 @@ import { Modal } from "./ui/Modal";
 
 interface PharmacyLabPortalProps {
   medicines: MedicineItem[];
+  readOnlyStock?: boolean;
   labOrders: LabTestOrder[];
   doctors: Doctor[];
   patients: Patient[];
   onUpdateStock: (id: string, delta: number) => void;
-  onAddMedicine: (med: Omit<MedicineItem, "id">) => void;
+  onAddMedicine: (med: Omit<MedicineItem, "id">) => Promise<boolean>;
   onUpdateLabStatus: (id: string, status: LabStatus) => void;
-  onAddLabOrder: (order: Omit<LabTestOrder, "id" | "status">) => void;
+  onAddLabOrder: (
+    order: Omit<LabTestOrder, "id" | "status">,
+  ) => Promise<boolean>;
 }
 
 /**
@@ -38,6 +36,7 @@ interface PharmacyLabPortalProps {
  */
 export default function PharmacyLabPortal({
   medicines,
+  readOnlyStock = false,
   labOrders,
   doctors,
   patients,
@@ -48,7 +47,7 @@ export default function PharmacyLabPortal({
 }: PharmacyLabPortalProps) {
   const [subTab, setSubTab] = useState<"pharmacy" | "lab">("pharmacy");
   const [stockFilter, setStockFilter] = useState<"All" | "In Stock" | "Low">(
-    "All"
+    "All",
   );
   const [labFilter, setLabFilter] = useState<"All" | LabStatus>("All");
 
@@ -61,15 +60,15 @@ export default function PharmacyLabPortal({
   const [medPrice, setMedPrice] = useState("350");
   const [medErrors, setMedErrors] = useState<Record<string, string>>({});
 
-  const [labPatient, setLabPatient] = useState(patients[0]?.name || "");
-  const [labDoctor, setLabDoctor] = useState(doctors[0]?.name || "");
+  const [labPatient, setLabPatient] = useState(patients[0]?.id || "");
+  const [labDoctor, setLabDoctor] = useState(doctors[0]?.id || "");
   const [labTest, setLabTest] = useState("Complete Blood Count (CBC)");
   const [labDept, setLabDept] = useState("Pathology");
   const [labCost, setLabCost] = useState("1800");
   const [labErrors, setLabErrors] = useState<Record<string, string>>({});
 
   const lowStockCount = medicines.filter(
-    (m) => m.stock <= m.reorderLevel
+    (m) => m.stock <= m.reorderLevel,
   ).length;
   const readyLabCount = labOrders.filter((l) => l.status === "Ready").length;
 
@@ -85,7 +84,7 @@ export default function PharmacyLabPortal({
       ? labOrders
       : labOrders.filter((l) => l.status === labFilter);
 
-  const handleSaveMed = (e: React.FormEvent) => {
+  const handleSaveMed = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!medName.trim()) errs.medName = "Medicine name is required.";
@@ -97,19 +96,20 @@ export default function PharmacyLabPortal({
       return;
     }
 
-    onAddMedicine({
+    const saved = await onAddMedicine({
       name: medName.trim(),
       category: medCategory.trim() || "General",
       stock: Number(medStock),
       reorderLevel: 30,
       unitPrice: Number(medPrice),
     });
+    if (!saved) return;
     setMedName("");
     setMedErrors({});
     setShowMedModal(false);
   };
 
-  const handleSaveLab = (e: React.FormEvent) => {
+  const handleSaveLab = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!labPatient.trim()) errs.labPatient = "Patient name is required.";
@@ -121,14 +121,17 @@ export default function PharmacyLabPortal({
       return;
     }
 
-    onAddLabOrder({
-      patientName: labPatient.trim(),
-      doctorName: labDoctor,
+    const saved = await onAddLabOrder({
+      patientId: labPatient,
+      doctorId: labDoctor,
+      patientName: patients.find((p) => p.id === labPatient)?.name || "",
+      doctorName: doctors.find((d) => d.id === labDoctor)?.name || "",
       testName: labTest.trim(),
       department: labDept,
       date: new Date().toISOString().slice(0, 10),
       cost: Number(labCost),
     });
+    if (!saved) return;
     setLabErrors({});
     setShowLabModal(false);
   };
@@ -146,7 +149,9 @@ export default function PharmacyLabPortal({
       key: "category",
       header: "Category",
       sortValue: (m) => m.category,
-      render: (m) => <span className="text-xs text-slate-600">{m.category}</span>,
+      render: (m) => (
+        <span className="text-xs text-slate-600">{m.category}</span>
+      ),
     },
     {
       key: "price",
@@ -187,6 +192,7 @@ export default function PharmacyLabPortal({
             type="button"
             variant="outline"
             size="sm"
+            disabled={readOnlyStock}
             onClick={() => onUpdateStock(m.id, -5)}
           >
             -5 Dispense
@@ -194,6 +200,7 @@ export default function PharmacyLabPortal({
           <Button
             type="button"
             size="sm"
+            disabled={readOnlyStock}
             onClick={() => onUpdateStock(m.id, 50)}
           >
             +50 Restock
@@ -259,8 +266,8 @@ export default function PharmacyLabPortal({
             l.status === "Ready"
               ? "success"
               : l.status === "In Progress"
-              ? "info"
-              : "warning"
+                ? "info"
+                : "warning"
           }
         >
           {l.status}
@@ -279,7 +286,7 @@ export default function PharmacyLabPortal({
             onClick={() =>
               onUpdateLabStatus(
                 l.id,
-                l.status === "Pending" ? "In Progress" : "Ready"
+                l.status === "Pending" ? "In Progress" : "Ready",
               )
             }
           >
@@ -369,7 +376,9 @@ export default function PharmacyLabPortal({
             <Button
               type="button"
               size="sm"
+              disabled={readOnlyStock}
               onClick={() => {
+                if (readOnlyStock) return;
                 setShowMedModal(true);
                 setMedErrors({});
               }}
@@ -409,7 +418,7 @@ export default function PharmacyLabPortal({
                   >
                     {st}
                   </button>
-                )
+                ),
               )}
             </div>
           }
@@ -496,23 +505,27 @@ export default function PharmacyLabPortal({
         title="Order Diagnostic Lab Test"
       >
         <form onSubmit={handleSaveLab} noValidate className="space-y-4">
-          <Input
-            label="Patient Name"
+          <Select
+            label="Patient"
             required
             value={labPatient}
-            onChange={(e) => {
-              setLabPatient(e.target.value);
-              setLabErrors({ ...labErrors, labPatient: "" });
-            }}
+            onChange={(e) => setLabPatient(e.target.value)}
             error={labErrors.labPatient}
-          />
+          >
+            <option value="">Select a patient</option>
+            {patients.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.phone}
+              </option>
+            ))}
+          </Select>
           <Select
             label="Referring Doctor"
             value={labDoctor}
             onChange={(e) => setLabDoctor(e.target.value)}
           >
             {doctors.map((d) => (
-              <option key={d.id} value={d.name}>
+              <option key={d.id} value={d.id}>
                 {d.name}
               </option>
             ))}

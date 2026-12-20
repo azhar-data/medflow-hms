@@ -25,7 +25,7 @@ interface DoctorPortalProps {
   doctors: Doctor[];
   appointments: Appointment[];
   onUpdateStatus: (id: string, status: AppointmentStatus) => void;
-  onAddPrescription: (rx: Omit<Prescription, "id">) => void;
+  onAddPrescription: (rx: Omit<Prescription, "id">) => Promise<boolean>;
 }
 
 /**
@@ -40,7 +40,7 @@ export default function DoctorPortal({
 }: DoctorPortalProps) {
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"All" | AppointmentStatus>(
-    "All"
+    "All",
   );
   const [rxTarget, setRxTarget] = useState<Appointment | null>(null);
   const [diagnosis, setDiagnosis] = useState("");
@@ -57,16 +57,16 @@ export default function DoctorPortal({
   });
 
   const scheduledCount = appointments.filter(
-    (a) => a.status === "Scheduled"
+    (a) => a.status === "Scheduled",
   ).length;
   const completedCount = appointments.filter(
-    (a) => a.status === "Completed"
+    (a) => a.status === "Completed",
   ).length;
   const cancelledCount = appointments.filter(
-    (a) => a.status === "Cancelled"
+    (a) => a.status === "Cancelled",
   ).length;
 
-  const handleIssueRx = (e: React.FormEvent) => {
+  const handleIssueRx = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rxTarget) return;
 
@@ -88,7 +88,7 @@ export default function DoctorPortal({
       .map((m) => m.trim())
       .filter(Boolean);
 
-    onAddPrescription({
+    const saved = await onAddPrescription({
       appointmentId: rxTarget.id,
       patientName: rxTarget.patientName,
       doctorName: rxTarget.doctorName,
@@ -97,8 +97,8 @@ export default function DoctorPortal({
       medications: meds,
       notes: notes.trim(),
     });
+    if (!saved) return;
 
-    onUpdateStatus(rxTarget.id, "Completed");
     setSuccessMsg(`Prescription issued for ${rxTarget.patientName}.`);
     setTimeout(() => setSuccessMsg(""), 3500);
     setRxTarget(null);
@@ -164,8 +164,8 @@ export default function DoctorPortal({
             a.status === "Completed"
               ? "success"
               : a.status === "Cancelled"
-              ? "critical"
-              : "info"
+                ? "critical"
+                : "info"
           }
         >
           {a.status}
@@ -181,6 +181,13 @@ export default function DoctorPortal({
           <Button
             type="button"
             size="sm"
+            disabled={
+              a.status === "Cancelled" ||
+              a.date >
+                new Date().toLocaleDateString("en-CA", {
+                  timeZone: "Asia/Karachi",
+                })
+            }
             onClick={() => {
               setRxTarget(a);
               setErrors({});
@@ -189,17 +196,21 @@ export default function DoctorPortal({
           >
             Write Rx
           </Button>
-          {a.status !== "Completed" && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onUpdateStatus(a.id, "Completed")}
-              icon={<CheckCircle className="w-3.5 h-3.5" />}
-            >
-              Complete
-            </Button>
-          )}
+          {a.status === "Scheduled" &&
+            a.date <=
+              new Date().toLocaleDateString("en-CA", {
+                timeZone: "Asia/Karachi",
+              }) && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onUpdateStatus(a.id, "Completed")}
+                icon={<CheckCircle className="w-3.5 h-3.5" />}
+              >
+                Complete
+              </Button>
+            )}
           {a.status === "Scheduled" && (
             <Button
               type="button"
@@ -298,7 +309,7 @@ export default function DoctorPortal({
                 >
                   {st}
                 </button>
-              )
+              ),
             )}
           </div>
         }
